@@ -17,7 +17,7 @@ const Browse = () => {
       availableRooms: 5,
       rent: 6500,
       image:
-        "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+        "https://plus.unsplash.com/premium_photo-1705262413765-5fe7a310d4e6?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fHJvb218ZW58MHx8MHx8fDA%3D",
     },
     {
       _id: "2",
@@ -31,7 +31,7 @@ const Browse = () => {
       rent: 7500,
       availableRooms:"9",
       image:
-        "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1577926866949-c1ed2147d862?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MzJ8fHJvb218ZW58MHx8MHx8fDA%3D",
     },
     {
       _id: "3",
@@ -45,7 +45,7 @@ const Browse = () => {
       availableRooms: 2,
       rent: 9000,
       image:
-        "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+        "https://plus.unsplash.com/premium_photo-1684338795288-097525d127f0?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8ODF8fHJvb218ZW58MHx8MHx8fDA%3D",
     },
     {
       _id: "4",
