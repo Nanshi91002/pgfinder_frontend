@@ -1,0 +1,101 @@
+/* Page Background */
+body {
+  background: linear-gradient(to right, #f8fafc, #e2e8f0);
+  font-family: 'Segoe UI', sans-serif;
+}
+
+/* Heading */
+h1 {
+  margin-top: 30px;
+  text-align: center;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* Container */
+.table-container {
+  width: 90%;
+  margin: 40px auto;
+  background: #ffffff;
+  padding: 25px;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+  overflow-x: auto; /* scroll on small screens */
+}
+
+/* Table */
+.custom-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 600px; /* prevents breaking */
+}
+
+/* Header */
+.custom-table thead {
+  background: #0f172a;
+  color: white;
+}
+
+.custom-table th {
+  padding: 14px;
+  text-align: left;
+  font-size: 14px;
+  text-transform: uppercase;
+}
+
+/* Body */
+.custom-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 14px;
+  color: #374151;
+  word-break: break-word;
+}
+
+/* Hover */
+.custom-table tbody tr {
+  transition: 0.3s ease;
+}
+
+.custom-table tbody tr:hover {
+  background-color: #f1f5f9;
+}
+
+/* Button */
+.delete-btn {
+  padding: 7px 16px;
+  background: #ef4444;
+  border: none;
+  color: white;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.delete-btn:hover {
+  background: #dc2626;
+  transform: scale(1.05);
+}
+
+/* 📱 Mobile View */
+@media (max-width: 768px) {
+
+  .table-container {
+    padding: 15px;
+  }
+
+  .custom-table {
+    min-width: 100%;
+  }
+
+  .custom-table th,
+  .custom-table td {
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .delete-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
