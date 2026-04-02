@@ -1,113 +1,178 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 
+const fallbackPgs = [
+  {
+    _id: "1",
+    name: "Sunrise PG",
+    location: "ahmedabad",
+    address: "Sector 14, Near City Mall",
+    facilities: "wifi, common kitchen",
+    roomType: "Single Ac",
+    occupancy: "Single",
+    rating: 4.7,
+    availableRooms: 5,
+    rent: 6500,
+    image:
+      "https://plus.unsplash.com/premium_photo-1705262413765-5fe7a310d4e6?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fHJvb218ZW58MHx8MHx8fDA%3D",
+  },
+  {
+    _id: "2",
+    name: "Comfort Stay PG",
+    location: "surat",
+    address: "501, upper street, Dmart",
+    facilities: "food",
+    roomType: "Double Bed Room",
+    occupancy: "Double",
+    rating: "5.00",
+    rent: 7500,
+    availableRooms: "9",
+    image:
+      "https://images.unsplash.com/photo-1577926866949-c1ed2147d862?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MzJ8fHJvb218ZW58MHx8MHx8fDA%3D",
+  },
+  {
+    _id: "3",
+    name: "Elite Residency",
+    location: "rajkot",
+    address: "Vidhyanagar, Near Tech Park",
+    facilities: "ac, laundry",
+    roomType: "3-Bed Room",
+    occupancy: "Triple",
+    rating: 4.8,
+    availableRooms: 2,
+    rent: 9000,
+    image:
+      "https://plus.unsplash.com/premium_photo-1684338795288-097525d127f0?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8ODF8fHJvb218ZW58MHx8MHx8fDA%3D",
+  },
+  {
+    _id: "4",
+    name: "Shiv Residency",
+    location: "Ahmedabad",
+    address: "Paldi, Near Bus Stand",
+    facilities: "ac, wifi, breakfast",
+    roomType: "Single Deluxe",
+    occupancy: "Single",
+    rating: 4.9,
+    availableRooms: 3,
+    rent: 15000,
+    image:
+      "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    _id: "5",
+    name: "Lotus PG",
+    location: "Surat",
+    address: "Majura Gate, Near Bus Depot",
+    facilities: "wifi, food, laundry",
+    roomType: "Double Sharing",
+    occupancy: "Double",
+    rating: 4.5,
+    availableRooms: 7,
+    rent: 7200,
+    image:
+      "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    _id: "6",
+    name: "Gem Inn",
+    location: "Ahmedabad",
+    address: "Navrangpura, Near Khanpur",
+    facilities: "ac, wifi, housekeeping",
+    roomType: "Single Premium",
+    occupancy: "Single",
+    rating: 4.6,
+    availableRooms: 4,
+    rent: 8500,
+    image:
+      "https://images.unsplash.com/photo-1564078516393-cf04bd966897?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Nnx8cm9vbXxlbnwwfHwwfHx8MA%3D%3D",
+  },
+  {
+    _id: "7",
+    name: "Blue Sky PG",
+    location: "Rajkot",
+    address: "Saurashtra University Rd, Near Mall",
+    facilities: "ac, shared kitchen, security",
+    roomType: "Triple",
+    occupancy: "Triple",
+    rating: 4.4,
+    availableRooms: 9,
+    rent: 7900,
+    image:
+      "https://images.unsplash.com/photo-1618221118493-9cfa1a1c00da?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fGJlZHJvb218ZW58MHx8MHx8fDA%3D",
+  },
+  {
+    _id: "110",
+    name: "Papa's Home",
+    location: "Ahmedabad",
+    address: "Gujrat University,nr cept",
+    facilities: "ac,tv",
+    roomType: "Single",
+    occupancy: "Double",
+    rating: 4.4,
+    availableRooms: 9,
+    rent: 15000,
+    image:
+      "https://images.unsplash.com/photo-1558882224-dda166733046?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8OHx8cm9vbSUyMGJhY2tncm91bmR8ZW58MHx8MHx8fDA%3D",
+  },
+  {
+    _id: "8",
+    name: "Mother's Lap",
+    location: "Surat",
+    address: "Rangila Bazar",
+    facilities: "ac,tv,kitchen",
+    roomType: "Double",
+    occupancy: "Single",
+    rating: 5.0,
+    availableRooms: 9,
+    rent: 25000,
+    image:
+      "https://images.unsplash.com/photo-1612320583354-02dd0cf04612?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NzV8fHJvb20lMjBiYWNrZ3JvdW5kfGVufDB8fDB8fHww",
+  },
+  {
+    _id: "9",
+    name: "TGS Girls Pg",
+    location: "Rajkot",
+    address: "Moriya Road",
+    facilities: "ac,food,security",
+    roomType: "Double",
+    occupancy: "Single",
+    rating: 3.2,
+    availableRooms: 9,
+    rent: 5000,
+    image:
+      "https://plus.unsplash.com/premium_photo-1664478290068-f29f0db6cabd?q=80&w=1172&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
+  },
+];
+
+const budgetRanges = {
+  "": { min: "", max: "" },
+  "INR 5k-10k": { min: "5000", max: "10000" },
+  "INR 10k-20k": { min: "10000", max: "20000" },
+  "INR 20k-30k": { min: "20000", max: "30000" },
+  "Above INR 30k": { min: "30000", max: "" },
+};
+
+const inputClassName =
+  "w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
+
+const formatCurrency = (value) => `INR ${Number(value || 0).toLocaleString("en-IN")}`;
+
 const Browse = () => {
   const navigate = useNavigate();
-  const [pgs, setPgs] = useState([
-    {
-      _id: "1",
-      name: "Sunrise PG",
-      location: "ahmedabad",
-      address: "Sector 14, Near City Mall",
-      facilities: "wifi, common kitchen",
-      roomType: "Single Ac",
-      occupancy: "Single",
-      rating: 4.7,
-      availableRooms: 5,
-      rent: 6500,
-      image:
-        "https://plus.unsplash.com/premium_photo-1705262413765-5fe7a310d4e6?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fHJvb218ZW58MHx8MHx8fDA%3D",
-    },
-    {
-      _id: "2",
-      name: "Comfort Stay PG",
-      location: "surat",
-      address:"501,upper street,Dmart",
-      facilities: "food",
-      roomType:"Double Bed Room",
-      occupancy:"Double",
-      rating:"5.00",
-      rent: 7500,
-      availableRooms:"9",
-      image:
-        "https://images.unsplash.com/photo-1577926866949-c1ed2147d862?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MzJ8fHJvb218ZW58MHx8MHx8fDA%3D",
-    },
-    {
-      _id: "3",
-      name: "Elite Residency",
-      location: "rajkot",
-      address: "Vidhyanagar, Near Tech Park",
-      facilities: "ac, laundry",
-      roomType: "3-Bed Room",
-      occupancy: "Triple",
-      rating: 4.8,
-      availableRooms: 2,
-      rent: 9000,
-      image:
-        "https://plus.unsplash.com/premium_photo-1684338795288-097525d127f0?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8ODF8fHJvb218ZW58MHx8MHx8fDA%3D",
-    },
-    {
-      _id: "4",
-      name: "Shiv Residency",
-      location: "Ahmedabad",
-      address: "Paldi, Near Bus Stand",
-      facilities: "ac, wifi, breakfast",
-      roomType: "Single Deluxe",
-      occupancy: "Single",
-      rating: 4.9,
-      availableRooms: 3,
-      rent: 15000,
-      image:
-        "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
-    },
-    {
-      _id: "5",
-      name: "Lotus PG",
-      location: "Surat",
-      address: "Majura Gate, Near Bus Depot",
-      facilities: "wifi, food, laundry",
-      roomType: "Double Sharing",
-      occupancy: "Double",
-      rating: 4.5,
-      availableRooms: 7,
-      rent: 7200,
-      image:
-        "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1200&q=80",
-    },
-    {
-      _id: "6",
-      name: "Gem Inn",
-      location: "Ahmedabad",
-      address: "Navrangpura, Near Khanpur",
-      facilities: "ac, wifi, housekeeping",
-      roomType: "Single Premium",
-      occupancy: "Single",
-      rating: 4.6,
-      availableRooms: 4,
-      rent: 8500,
-      image:
-        "https://images.unsplash.com/photo-1564078516393-cf04bd966897?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Nnx8cm9vbXxlbnwwfHwwfHx8MA%3D%3D",
-    },
-    {
-      _id: "7",
-      name: "Blue Sky PG",
-      location: "Rajkot",
-      address: "Saurashtra University Rd, Near Mall",
-      facilities: "ac, shared kitchen, security",
-      roomType: "Triple",
-      occupancy: "Triple",
-      rating: 4.4,
-      availableRooms: 9,
-      rent: 7900,
-      image: "https://images.unsplash.com/photo-1618221118493-9cfa1a1c00da?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fGJlZHJvb218ZW58MHx8MHx8fDA%3D",
-}
-  ]);
+  const [pgs, setPgs] = useState(fallbackPgs);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
+  const [minRent, setMinRent] = useState("");
+  const [maxRent, setMaxRent] = useState("");
+  const [facilitiesFilter, setFacilitiesFilter] = useState("");
+  const [budget, setBudget] = useState("");
+  const [showDetails, setShowDetails] = useState(false);
 
   const fetchPGs = async () => {
     try {
       const res = await axios.get("/pg/pg");
-      if (Array.isArray(res.data.data) && res.data.data.length > 0) {
+      if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
         setPgs(res.data.data);
       }
     } catch (err) {
@@ -119,65 +184,294 @@ const Browse = () => {
     fetchPGs();
   }, []);
 
+  const filteredPgs = useMemo(() => {
+    return pgs.filter((pg) => {
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        q === "" ||
+        (pg.name && pg.name.toLowerCase().includes(q)) ||
+        (pg.location && pg.location.toLowerCase().includes(q)) ||
+        (pg.address && pg.address.toLowerCase().includes(q));
+
+      const loc = locationFilter.trim().toLowerCase();
+      const matchesLocation =
+        loc === "" || (pg.location && pg.location.toLowerCase().includes(loc));
+
+      const minValue = Number(minRent);
+      const maxValue = Number(maxRent);
+      const pgRent = Number(pg.rent);
+      const matchesRent =
+        (minRent === "" || (!Number.isNaN(minValue) && pgRent >= minValue)) &&
+        (maxRent === "" || (!Number.isNaN(maxValue) && pgRent <= maxValue));
+
+      const facs = facilitiesFilter
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+      const pgFacs = (pg.facilities || "")
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+      const matchesFacilities =
+        facs.length === 0 || facs.some((facility) => pgFacs.includes(facility));
+
+      return matchesSearch && matchesLocation && matchesRent && matchesFacilities;
+    });
+  }, [facilitiesFilter, locationFilter, maxRent, minRent, pgs, searchQuery]);
+
+  const stats = useMemo(() => {
+    const lowestRent = filteredPgs.length
+      ? Math.min(...filteredPgs.map((pg) => Number(pg.rent) || 0))
+      : 0;
+    const highestRated = filteredPgs.length
+      ? Math.max(...filteredPgs.map((pg) => Number(pg.rating) || 0))
+      : 0;
+    const totalRooms = filteredPgs.reduce(
+      (sum, pg) => sum + (Number(pg.availableRooms) || 0),
+      0
+    );
+
+    return [
+      { label: "Results", value: `${filteredPgs.length}` },
+      { label: "Starting rent", value: filteredPgs.length ? formatCurrency(lowestRent) : "N/A" },
+      { label: "Top rating", value: filteredPgs.length ? `${highestRated.toFixed(1)} / 5` : "N/A" },
+      { label: "Open rooms", value: `${totalRooms}` },
+    ];
+  }, [filteredPgs]);
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setLocationFilter("");
+    setMinRent("");
+    setMaxRent("");
+    setFacilitiesFilter("");
+    setBudget("");
+    setShowDetails(false);
+  };
+
   return (
-    <div className="bg-gray-50 min-h-screen px-16 py-10">
+    <div className="relative isolate bg-slate-50 px-3 py-4 text-slate-900 sm:px-4 lg:px-6 lg:py-6">
+      <div className="absolute inset-x-0 top-0 -z-10 h-[22rem] bg-[radial-gradient(circle_at_top,_rgba(99,102,241,0.18),_transparent_38%),radial-gradient(circle_at_top_right,_rgba(236,72,153,0.14),_transparent_32%),linear-gradient(to_bottom,_#ffffff,_#f8fafc)]" />
 
-      {/* 🔷 Title */}
-      <h1 className="text-4xl font-bold text-center mb-12">
-        Browse <span className="text-indigo-600">PGs</span>
-      </h1>
-
-      {/* 🔷 Grid */}
-      <div className="grid grid-cols-3 gap-8">
-
-        {pgs.map((pg) => (
-          <div
-            key={pg._id}
-            className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition"
-          >
-            {/* 🔷 Image */}
-            <div className="aspect-square w-full overflow-hidden">
-              <img
-                src={pg.image || "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2"}
-                alt={pg.name}
-                className="w-full h-full object-cover"
-              />
+      <div className="mx-auto max-w-7xl rounded-[1.75rem] bg-white shadow-xl shadow-slate-200">
+        <div className="border-b border-slate-100 bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-700 px-5 py-5 text-white sm:px-6 lg:px-8 lg:py-6">
+          <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.35em] text-indigo-200">Browse PGs</p>
+              <h1 className="mt-3 text-2xl font-bold leading-tight sm:text-3xl">Find a stay that matches your budget and routine</h1>
+              <p className="mt-2 text-sm leading-6 text-slate-200">
+                Search verified PG listings, compare monthly rent, and go straight to booking without extra empty space in the layout.
+              </p>
             </div>
 
-            {/* 🔷 Content */}
-            <div className="p-5">
-              <h2 className="text-xl font-semibold text-indigo-600">
-                {pg.name}
-              </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:min-w-[24rem]">
+              {stats.map((stat) => (
+                <div key={stat.label} className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur-sm">
+                  <p className="text-[11px] uppercase tracking-[0.22em] text-indigo-200">{stat.label}</p>
+                  <p className="mt-1 text-lg font-semibold text-white">{stat.value}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
 
-              <p className="text-gray-600 mt-2">📍 {pg.location}</p>
-              {pg.address && <p className="text-gray-600">🏠 {pg.address}</p>}
-              <p className="text-gray-600">🛏 Facility: {pg.facilities || "N/A"}</p>
-              {pg.roomType && <p className="text-gray-600">🛋️ Room: {pg.roomType}</p>}
-              {pg.occupancy && <p className="text-gray-600">👥 Occupancy: {pg.occupancy}</p>}
-              <p className="text-gray-600">⭐ Rating: {pg.rating ?? "N/A"}</p>
-              <p className="text-gray-600">🚪 Available: {pg.availableRooms ?? "N/A"} rooms</p>
-              <p className="text-lg font-bold mt-3 text-purple-600">₹ {pg.rent} / month</p>
+        <section className="px-5 py-5 sm:px-6 lg:px-8 lg:py-6">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">Choose your next PG</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Filter by city, rent, and facilities to get to the right option faster.
+              </p>
+            </div>
 
-              {/* 🔷 Button */}
+            <div className="flex flex-wrap gap-3">
               <button
-                onClick={() => navigate("/user/booking", { state: { selectedPG: pg } })}
-                className="mt-4 w-full py-2 rounded-lg text-white font-semibold bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500"
+                type="button"
+                onClick={() => setShowDetails((value) => !value)}
+                className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
               >
-                Book Now
+                {showDetails ? "Hide summary" : "Show summary"}
+              </button>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-600"
+              >
+                Clear Filters
               </button>
             </div>
           </div>
-        ))}
 
+          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <input
+              className={inputClassName}
+              placeholder="Search by name, location, or address"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+
+            <select
+              className={inputClassName}
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+            >
+              <option value="">All Locations</option>
+              <option value="ahmedabad">Ahmedabad</option>
+              <option value="surat">Surat</option>
+              <option value="rajkot">Rajkot</option>
+            </select>
+
+            <select
+              className={inputClassName}
+              value={budget}
+              onChange={(e) => {
+                const value = e.target.value;
+                setBudget(value);
+                const range = budgetRanges[value] || budgetRanges[""];
+                setMinRent(range.min);
+                setMaxRent(range.max);
+              }}
+            >
+              <option value="">Budget</option>
+              <option value="INR 5k-10k">INR 5k - 10k</option>
+              <option value="INR 10k-20k">INR 10k - 20k</option>
+              <option value="INR 20k-30k">INR 20k - 30k</option>
+              <option value="Above INR 30k">Above INR 30k</option>
+            </select>
+
+            <input
+              className={inputClassName}
+              type="number"
+              placeholder="Minimum rent"
+              value={minRent}
+              onChange={(e) => setMinRent(e.target.value)}
+            />
+
+            <input
+              className={inputClassName}
+              type="number"
+              placeholder="Maximum rent"
+              value={maxRent}
+              onChange={(e) => setMaxRent(e.target.value)}
+            />
+
+            <select
+              className={inputClassName}
+              value={facilitiesFilter}
+              onChange={(e) => setFacilitiesFilter(e.target.value)}
+            >
+              <option value="">All Facilities</option>
+              <option value="wifi">WiFi</option>
+              <option value="ac">AC</option>
+              <option value="food">Food</option>
+              <option value="laundry">Laundry</option>
+              <option value="tv">TV</option>
+              <option value="security">Security</option>
+            </select>
+          </div>
+
+          {showDetails && (
+            <div className="mt-5 rounded-3xl border border-indigo-100 bg-indigo-50/70 p-5 text-sm text-slate-700">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <p><span className="font-semibold text-slate-900">Search:</span> {searchQuery || "All"}</p>
+                <p><span className="font-semibold text-slate-900">Location:</span> {locationFilter || "All"}</p>
+                <p><span className="font-semibold text-slate-900">Budget:</span> {budget || "Any"}</p>
+                <p><span className="font-semibold text-slate-900">Minimum rent:</span> {minRent || "None"}</p>
+                <p><span className="font-semibold text-slate-900">Maximum rent:</span> {maxRent || "None"}</p>
+                <p><span className="font-semibold text-slate-900">Facilities:</span> {facilitiesFilter || "All"}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-5 flex items-center justify-between">
+            <p className="text-sm text-slate-600">
+              Showing <span className="font-semibold text-slate-900">{filteredPgs.length}</span> of {pgs.length} PGs
+            </p>
+          </div>
+
+          <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {filteredPgs.map((pg) => (
+              <article
+                key={pg._id}
+                className="overflow-hidden rounded-[1.5rem] border border-slate-100 bg-white shadow-md shadow-slate-100 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-200"
+              >
+                <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
+                  <img
+                    src={pg.image || "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2"}
+                    alt={pg.name}
+                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                  />
+                </div>
+
+                <div className="p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-semibold text-slate-900">{pg.name}</h3>
+                      <p className="mt-1 text-sm text-slate-500">{pg.location}</p>
+                    </div>
+                    <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-700">
+                      {Number(pg.rating || 0).toFixed(1)} / 5
+                    </span>
+                  </div>
+
+                  <p className="mt-4 text-sm leading-6 text-slate-600">{pg.address || "Address not available"}</p>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {(pg.facilities || "No facilities listed")
+                      .split(",")
+                      .map((facility) => facility.trim())
+                      .filter(Boolean)
+                      .map((facility) => (
+                        <span
+                          key={`${pg._id}-${facility}`}
+                          className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700"
+                        >
+                          {facility}
+                        </span>
+                      ))}
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
+                    <p>
+                      <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Room type</span>
+                      <span className="mt-1 block font-semibold text-slate-900">{pg.roomType || "N/A"}</span>
+                    </p>
+                    <p>
+                      <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Occupancy</span>
+                      <span className="mt-1 block font-semibold text-slate-900">{pg.occupancy || "N/A"}</span>
+                    </p>
+                    <p>
+                      <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Available rooms</span>
+                      <span className="mt-1 block font-semibold text-slate-900">{pg.availableRooms ?? "N/A"}</span>
+                    </p>
+                    <p>
+                      <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Monthly rent</span>
+                      <span className="mt-1 block font-semibold text-indigo-700">{formatCurrency(pg.rent)}</span>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate("/user/booking", { state: { selectedPG: pg } })}
+                    className="mt-5 w-full rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600"
+                  >
+                    Book Now
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {filteredPgs.length === 0 && (
+            <div className="mt-8 rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+              <h3 className="text-lg font-semibold text-slate-900">No PGs found</h3>
+              <p className="mt-2 text-sm text-slate-500">
+                Try changing the location, budget, or facilities to broaden the results.
+              </p>
+            </div>
+          )}
+        </section>
       </div>
-
-      {/* 🔷 Empty State */}
-      {pgs.length === 0 && (
-        <p className="text-center text-gray-500 mt-10">
-          No PGs available
-        </p>
-      )}
     </div>
   );
 };

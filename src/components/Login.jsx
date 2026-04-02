@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -17,11 +18,10 @@ const Login = () => {
         password,
       });
 
-      // ✅ store user ID in localStorage
       localStorage.setItem("userId", res.data.user._id);
 
-      // 🔥 navigate to user dashboard or navbar page
-      navigate("/user");
+      const redirectPath = location.state?.from?.pathname || "/";
+      navigate(redirectPath, { replace: true });
     } catch (err) {
       console.error(err);
       setError(err.response?.data?.message || "Login failed");
