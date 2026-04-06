@@ -1,8 +1,7 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate, useLocation } from "react-router-dom";
-
-const formatCurrency = (value) => `INR ${Number(value || 0).toLocaleString("en-IN")}`;
+import { enrichBooking, formatCurrency, formatDate, getBookingStatusMap, getLandlordListings } from "../components/admin/landlordData";
 
 const paymentOptions = [
   { value: "card", label: "Credit or Debit Card" },
@@ -25,6 +24,16 @@ const MyBookings = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const selectedPG = location.state?.selectedPG;
+
+  const selectedListing = useMemo(() => {
+    if (!selectedPG) {
+      return null;
+    }
+
+    const listings = getLandlordListings();
+    const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
+    return enrichBooking({ pg_id: selectedPG, amount: selectedPG.rent }, listingMap, {}).listing;
+  }, [selectedPG]);
 
   const getLocalBookings = () => {
     try {
@@ -83,6 +92,10 @@ const MyBookings = () => {
         return;
       }
 
+      const listings = getLandlordListings();
+      const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
+      const statusMap = getBookingStatusMap();
+
       const res = await axios.get("/booking/bookings");
       const apiBookings = Array.isArray(res.data?.data) ? res.data.data : [];
       const userBookings = apiBookings.filter((booking) => {
@@ -91,33 +104,44 @@ const MyBookings = () => {
       });
 
       const localBookings = getLocalBookings().filter((booking) => booking.userId === userId);
-      setBookings([...localBookings, ...userBookings]);
+      const combinedBookings = [...localBookings, ...userBookings].map((booking) =>
+        enrichBooking(booking, listingMap, statusMap)
+      );
+      setBookings(combinedBookings);
     } catch (err) {
       console.log(err);
       const userId = localStorage.getItem("userId");
-      const localBookings = getLocalBookings().filter((booking) => booking.userId === userId);
+      const listings = getLandlordListings();
+      const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
+      const statusMap = getBookingStatusMap();
+      const localBookings = getLocalBookings()
+        .filter((booking) => booking.userId === userId)
+        .map((booking) => enrichBooking(booking, listingMap, statusMap));
       setBookings(localBookings);
     }
   };
 
   const handleConfirmPayment = () => {
-    if (!selectedPG) return;
+    if (!selectedListing) return;
 
     const userId = localStorage.getItem("userId");
     const newBooking = {
       _id: `local-${Date.now()}`,
-      pg_id: selectedPG,
+      pg_id: selectedListing,
       booking_date: new Date().toISOString(),
       status: "Confirmed",
       userId,
       paymentMethod,
-      amount: selectedPG.rent,
+      amount: selectedListing.rent,
     };
 
     setBookings((prev) => {
-      const next = [newBooking, ...prev];
-      saveLocalBookings(next);
-      return next;
+      const listings = getLandlordListings();
+      const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
+      const statusMap = getBookingStatusMap();
+      const savedBookings = [newBooking, ...prev.map((booking) => ({ ...booking, listing: undefined }))];
+      saveLocalBookings(savedBookings);
+      return savedBookings.map((booking) => enrichBooking(booking, listingMap, statusMap));
     });
 
     setPaymentSuccess(true);
@@ -152,7 +176,7 @@ const MyBookings = () => {
     const bookingUser = booking.user_id && typeof booking.user_id !== "string" ? booking.user_id : null;
     const storedUser = getStoredUserProfile();
     const userId = localStorage.getItem("userId");
-    const pg = booking.pg_id && typeof booking.pg_id !== "string" ? booking.pg_id : booking.pg_id;
+    const pg = booking.listing || (booking.pg_id && typeof booking.pg_id !== "string" ? booking.pg_id : null);
 
     const userName = bookingUser
       ? `${bookingUser.firstName || ""} ${bookingUser.lastName || ""}`.trim() || bookingUser.email || "User"
@@ -167,8 +191,8 @@ const MyBookings = () => {
       userId,
       userName,
       userEmail,
-      pgName: typeof pg === "string" ? pg : pg?.name || "PG booking",
-      pgLocation: typeof pg === "string" ? "N/A" : pg?.location || "N/A",
+      pgName: pg?.name || booking.pgName || "PG booking",
+      pgLocation: pg?.location || booking.pgLocation || "N/A",
       rating: Number(form.rating),
       comment: trimmedComment,
       createdAt: new Date().toISOString(),
@@ -264,14 +288,14 @@ const MyBookings = () => {
               </p>
             </div>
 
-            {selectedPG && !paymentSuccess && (
+            {selectedListing && !paymentSuccess && (
               <div className="mt-8 rounded-[1.75rem] border border-slate-100 bg-white p-6 shadow-lg shadow-slate-100">
                 <div className="flex flex-col gap-6 lg:flex-row">
                   <div className="lg:w-1/2">
                     <div className="aspect-[4/3] overflow-hidden rounded-3xl bg-slate-100">
                       <img
-                        src={selectedPG.image || "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2"}
-                        alt={selectedPG.name}
+                        src={selectedListing.image || "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2"}
+                        alt={selectedListing.name}
                         className="h-full w-full object-cover"
                       />
                     </div>
@@ -279,14 +303,14 @@ const MyBookings = () => {
 
                   <div className="lg:w-1/2">
                     <p className="text-xs font-semibold uppercase tracking-[0.25em] text-indigo-600">New booking</p>
-                    <h3 className="mt-3 text-2xl font-bold text-slate-900">{selectedPG.name}</h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{selectedPG.address || "Address not specified"}</p>
+                    <h3 className="mt-3 text-2xl font-bold text-slate-900">{selectedListing.name}</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">{selectedListing.address || "Address not specified"}</p>
 
                     <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Location</span><span className="mt-1 block font-semibold text-slate-900">{selectedPG.location || "N/A"}</span></p>
-                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Facilities</span><span className="mt-1 block font-semibold text-slate-900">{selectedPG.facilities || "N/A"}</span></p>
-                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Payment</span><span className="mt-1 block font-semibold text-slate-900">{paymentOptions.find((item) => item.value === paymentMethod)?.label}</span></p>
-                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Monthly rent</span><span className="mt-1 block font-semibold text-indigo-700">{formatCurrency(selectedPG.rent)}</span></p>
+                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Location</span><span className="mt-1 block font-semibold text-slate-900">{selectedListing.location || "N/A"}</span></p>
+                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Facilities</span><span className="mt-1 block font-semibold text-slate-900">{selectedListing.facilities || "N/A"}</span></p>
+                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Landlord contact</span><span className="mt-1 block font-semibold text-slate-900">{selectedListing.contactNumber || "Not available"}</span></p>
+                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Monthly rent</span><span className="mt-1 block font-semibold text-indigo-700">{formatCurrency(selectedListing.rent)}</span></p>
                     </div>
 
                     <label className="mt-5 block">
@@ -304,7 +328,7 @@ const MyBookings = () => {
 
                     <div className="mt-5 flex flex-wrap gap-3">
                       <button type="button" onClick={handleConfirmPayment} className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600">
-                        Pay {formatCurrency(selectedPG.rent)}
+                        Pay {formatCurrency(selectedListing.rent)}
                       </button>
                       <button type="button" onClick={() => navigate("/user/browse")} className="rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">
                         Cancel
@@ -315,12 +339,15 @@ const MyBookings = () => {
               </div>
             )}
 
-            {paymentSuccess && selectedPG && (
+            {paymentSuccess && selectedListing && (
               <div className="mt-8 rounded-[1.75rem] border border-emerald-200 bg-emerald-50 p-6">
                 <p className="text-xs font-semibold uppercase tracking-[0.25em] text-emerald-700">Payment successful</p>
-                <h3 className="mt-2 text-2xl font-bold text-emerald-900">Your booking for {selectedPG.name} is confirmed</h3>
+                <h3 className="mt-2 text-2xl font-bold text-emerald-900">Your booking for {selectedListing.name} is confirmed</h3>
                 <p className="mt-2 text-sm text-emerald-800">
                   Payment method: {paymentOptions.find((item) => item.value === paymentMethod)?.label}
+                </p>
+                <p className="mt-1 text-sm text-emerald-800">
+                  Landlord contact: {selectedListing.contactNumber || "Not available"}
                 </p>
                 <button type="button" onClick={() => navigate("/user/browse")} className="mt-5 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600">
                   Continue Browsing
@@ -331,7 +358,7 @@ const MyBookings = () => {
             {bookings.length > 0 ? (
               <div className="mt-8 grid gap-6 md:grid-cols-2">
                 {bookings.map((booking) => {
-                  const pg = booking.pg_id && typeof booking.pg_id !== "string" ? booking.pg_id : null;
+                  const pg = booking.listing || (booking.pg_id && typeof booking.pg_id !== "string" ? booking.pg_id : null);
                   const submittedReview = reviews.find((review) => review.bookingId === booking._id);
                   const reviewForm = reviewForms[booking._id] || { rating: "5", comment: "" };
 
@@ -345,7 +372,7 @@ const MyBookings = () => {
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <h3 className="text-xl font-semibold text-slate-900">{pg?.name || `PG ID: ${booking.pg_id}`}</h3>
-                            <p className="mt-1 text-sm text-slate-500">Booked on {new Date(booking.booking_date).toLocaleDateString()}</p>
+                            <p className="mt-1 text-sm text-slate-500">Booked on {formatDate(booking.bookingDate || booking.booking_date)}</p>
                           </div>
                           <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">{booking.status}</span>
                         </div>
@@ -359,7 +386,8 @@ const MyBookings = () => {
 
                         <p className="mt-4 text-sm leading-6 text-slate-600">{pg?.address || "Address not available"}</p>
                         <p className="mt-2 text-sm text-slate-600">Facilities: {pg?.facilities || "N/A"}</p>
-                        <p className="mt-2 text-sm text-slate-600">Rating: {pg?.rating || "N/A"}</p>
+                        <p className="mt-2 text-sm text-slate-600">Landlord contact: {pg?.contactNumber || "Not available"}</p>
+                        <p className="mt-2 text-sm text-slate-600">Rating: {Number(pg?.rating || 0) > 0 ? `${Number(pg.rating).toFixed(1)} / 5` : "N/A"}</p>
                         <p className="mt-4 text-lg font-bold text-indigo-700">{pg?.rent ? formatCurrency(pg.rent) : "INR -"}</p>
 
                         <div className="mt-5 rounded-3xl border border-slate-100 bg-slate-50 p-4">
@@ -375,7 +403,7 @@ const MyBookings = () => {
                             <div className="mt-4 rounded-2xl bg-white p-4 text-sm text-slate-600">
                               <p className="font-semibold text-slate-900">{submittedReview.rating} / 5</p>
                               <p className="mt-2 leading-6">{submittedReview.comment}</p>
-                              <p className="mt-3 text-xs text-slate-400">Sent on {new Date(submittedReview.createdAt).toLocaleDateString()}</p>
+                              <p className="mt-3 text-xs text-slate-400">Sent on {formatDate(submittedReview.createdAt)}</p>
                               {String(submittedReview.ownerReply || "").trim() ? (
                                 <div className="mt-4 rounded-2xl bg-indigo-50 p-4 text-sm text-slate-700">
                                   <p className="font-semibold text-slate-900">Landlord response</p>
@@ -418,7 +446,7 @@ const MyBookings = () => {
               </div>
             ) : null}
 
-            {bookings.length === 0 && !selectedPG && !paymentSuccess && (
+            {bookings.length === 0 && !selectedListing && !paymentSuccess && (
               <div className="mt-10 rounded-[1.75rem] border border-dashed border-slate-200 bg-slate-50 p-10 text-center">
                 <h3 className="text-xl font-semibold text-slate-900">No bookings yet</h3>
                 <p className="mt-2 text-sm text-slate-500">Start exploring PGs and book your perfect stay from the browse page.</p>

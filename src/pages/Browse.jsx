@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import {
+  getFacilityList,
+  getLandlordListings,
+  getListingDescription,
+  getListingImage,
+  landlordListingsUpdatedEvent,
+  normalizeListing,
+} from "../components/admin/landlordData";
 
 const fallbackPgs = [
   {
@@ -8,12 +16,14 @@ const fallbackPgs = [
     name: "Sunrise PG",
     location: "ahmedabad",
     address: "Sector 14, Near City Mall",
+    description: "Comfortable PG with dependable WiFi, practical shared spaces, and easy access to nearby shopping.",
     facilities: "wifi, common kitchen",
     roomType: "Single Ac",
     occupancy: "Single",
     rating: 4.7,
     availableRooms: 5,
     rent: 6500,
+    contactNumber: "9890001111",
     image:
       "https://plus.unsplash.com/premium_photo-1705262413765-5fe7a310d4e6?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fHJvb218ZW58MHx8MHx8fDA%3D",
   },
@@ -22,12 +32,14 @@ const fallbackPgs = [
     name: "Comfort Stay PG",
     location: "surat",
     address: "501, upper street, Dmart",
+    description: "Budget-friendly stay with meal support and a convenient neighborhood setup for day-to-day living.",
     facilities: "food",
     roomType: "Double Bed Room",
     occupancy: "Double",
     rating: "5.00",
     rent: 7500,
     availableRooms: "9",
+    contactNumber: "9890002222",
     image:
       "https://images.unsplash.com/photo-1577926866949-c1ed2147d862?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MzJ8fHJvb218ZW58MHx8MHx8fDA%3D",
   },
@@ -36,12 +48,14 @@ const fallbackPgs = [
     name: "Elite Residency",
     location: "rajkot",
     address: "Vidhyanagar, Near Tech Park",
+    description: "Well-kept PG near major study and work hubs with AC rooms and everyday convenience amenities.",
     facilities: "ac, laundry",
     roomType: "3-Bed Room",
     occupancy: "Triple",
     rating: 4.8,
     availableRooms: 2,
     rent: 9000,
+    contactNumber: "9890003333",
     image:
       "https://plus.unsplash.com/premium_photo-1684338795288-097525d127f0?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8ODF8fHJvb218ZW58MHx8MHx8fDA%3D",
   },
@@ -50,12 +64,14 @@ const fallbackPgs = [
     name: "Shiv Residency",
     location: "Ahmedabad",
     address: "Paldi, Near Bus Stand",
+    description: "Premium single rooms with breakfast service and a quieter setup for working professionals.",
     facilities: "ac, wifi, breakfast",
     roomType: "Single Deluxe",
     occupancy: "Single",
     rating: 4.9,
     availableRooms: 3,
     rent: 15000,
+    contactNumber: "9890004444",
     image:
       "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
   },
@@ -64,12 +80,14 @@ const fallbackPgs = [
     name: "Lotus PG",
     location: "Surat",
     address: "Majura Gate, Near Bus Depot",
+    description: "Balanced mid-range PG with food, laundry, and reliable connectivity near transit points.",
     facilities: "wifi, food, laundry",
     roomType: "Double Sharing",
     occupancy: "Double",
     rating: 4.5,
     availableRooms: 7,
     rent: 7200,
+    contactNumber: "9890005555",
     image:
       "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1200&q=80",
   },
@@ -78,12 +96,14 @@ const fallbackPgs = [
     name: "Gem Inn",
     location: "Ahmedabad",
     address: "Navrangpura, Near Khanpur",
+    description: "Well-maintained premium stay offering housekeeping and a smoother daily routine in the city.",
     facilities: "ac, wifi, housekeeping",
     roomType: "Single Premium",
     occupancy: "Single",
     rating: 4.6,
     availableRooms: 4,
     rent: 8500,
+    contactNumber: "9890006666",
     image:
       "https://images.unsplash.com/photo-1564078516393-cf04bd966897?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Nnx8cm9vbXxlbnwwfHwwfHx8MA%3D%3D",
   },
@@ -92,12 +112,14 @@ const fallbackPgs = [
     name: "Blue Sky PG",
     location: "Rajkot",
     address: "Saurashtra University Rd, Near Mall",
+    description: "Shared-living PG with security and kitchen access, suited for students who want value and space.",
     facilities: "ac, shared kitchen, security",
     roomType: "Triple",
     occupancy: "Triple",
     rating: 4.4,
     availableRooms: 9,
     rent: 7900,
+    contactNumber: "9890007777",
     image:
       "https://images.unsplash.com/photo-1618221118493-9cfa1a1c00da?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fGJlZHJvb218ZW58MHx8MHx8fDA%3D",
   },
@@ -106,12 +128,14 @@ const fallbackPgs = [
     name: "Papa's Home",
     location: "Ahmedabad",
     address: "Gujrat University,nr cept",
+    description: "Compact PG close to campus areas with essential comforts for a simple student lifestyle.",
     facilities: "ac,tv",
     roomType: "Single",
     occupancy: "Double",
     rating: 4.4,
     availableRooms: 9,
     rent: 15000,
+    contactNumber: "9890008888",
     image:
       "https://images.unsplash.com/photo-1558882224-dda166733046?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8OHx8cm9vbSUyMGJhY2tncm91bmR8ZW58MHx8MHx8fDA%3D",
   },
@@ -120,12 +144,14 @@ const fallbackPgs = [
     name: "Mother's Lap",
     location: "Surat",
     address: "Rangila Bazar",
+    description: "Higher-end PG with kitchen access and privacy-focused comfort in a lively part of the city.",
     facilities: "ac,tv,kitchen",
     roomType: "Double",
     occupancy: "Single",
     rating: 5.0,
     availableRooms: 9,
     rent: 25000,
+    contactNumber: "9890009999",
     image:
       "https://images.unsplash.com/photo-1612320583354-02dd0cf04612?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NzV8fHJvb20lMjBiYWNrZ3JvdW5kfGVufDB8fDB8fHww",
   },
@@ -134,14 +160,94 @@ const fallbackPgs = [
     name: "TGS Girls Pg",
     location: "Rajkot",
     address: "Moriya Road",
+    description: "Girls PG with meal support and security features for a more comfortable everyday stay.",
     facilities: "ac,food,security",
     roomType: "Double",
     occupancy: "Single",
     rating: 3.2,
     availableRooms: 9,
     rent: 5000,
+    contactNumber: "9890010000",
     image:
       "https://plus.unsplash.com/premium_photo-1664478290068-f29f0db6cabd?q=80&w=1172&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
+  },  {
+    _id: "10",
+    name: "Urban Nest PG",
+    location: "ahmedabad",
+    address: "Navrangpura, Near Municipal Market",
+    description: "City-centered stay suited for students and professionals who want a simple, connected daily routine.",
+    facilities: "wifi",
+    roomType: "Standard",
+    occupancy: "Any",
+    rating: 4.2,
+    availableRooms: 3,
+    rent: 8000,
+    contactNumber: "9890011111",
+    image:
+      "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    _id: "11",
+    name: "Happy Homes PG",
+    location: "surat",
+    address: "Adajan, Near Star Bazaar",
+    description: "Comfort-focused property with meal service and a practical location for daily commuting.",
+    facilities: "food, wifi, laundry",
+    roomType: "Standard",
+    occupancy: "Any",
+    rating: 4.1,
+    availableRooms: 2,
+    rent: 7000,
+    contactNumber: "9890017777",
+    image:
+      "https://images.unsplash.com/photo-1505693534984-c7f5e3f9f2ad?auto=format&fit=crop&w=1200&q=80",
+  },  {
+    _id: "12",
+    name: "Nanshi's PG",
+    location: "Surat",
+    address: "Vesu, Near VR Mall",
+    description: "Spacious premium PG in Vesu with housekeeping and meal support for a hassle-free routine.",
+    facilities: "wifi, food, housekeeping",
+    roomType: "Single",
+    occupancy: "Single",
+    rating: 4.3,
+    availableRooms: 4,
+    rent: 40000,
+    contactNumber: "9890013333",
+    image:
+      "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    _id: "13",
+    name: "Leela PG",
+    location: "Banglore",
+    address: "Whitefield, Near ITPL Main Road",
+    description: "Work-friendly PG near the IT corridor with essential services and a commuter-friendly address.",
+    facilities: "wifi, laundry, security",
+    roomType: "Double",
+    occupancy: "Double",
+    rating: 4.0,
+    availableRooms: 3,
+    rent: 10000,
+    contactNumber: "9890014444",
+    image:
+      "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    _id: "14",
+    name: "Gold Nest",
+    location: "Udaipur",
+    address: "Hiran Magri, Sector 4",
+    description: "Triple-sharing option with parking and AC, ideal for residents looking for value in Udaipur.",
+    facilities: "wifi, ac, parking",
+    roomType: "Triple",
+    occupancy: "Triple",
+    rating: 4.1,
+    availableRooms: 5,
+    rent: 15500,
+    contactNumber: "9890015555",
+    image:
+      "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1200&q=80",
   },
 ];
 
@@ -158,9 +264,66 @@ const inputClassName =
 
 const formatCurrency = (value) => `INR ${Number(value || 0).toLocaleString("en-IN")}`;
 
+const getListingMergeKey = (listing) => {
+  const normalizedName = String(listing.name || "").trim().toLowerCase();
+  const normalizedLocation = String(listing.location || "").trim().toLowerCase();
+  return normalizedName ? `${normalizedName}::${normalizedLocation}` : String(listing._id);
+};
+
+const hasMeaningfulValue = (value, placeholders = []) => {
+  const normalized = String(value || "").trim().toLowerCase();
+  return Boolean(normalized) && !placeholders.includes(normalized);
+};
+
+const mergeListings = (...groups) => {
+  const mergedMap = new Map();
+
+  groups.flat().forEach((item, index) => {
+    const normalized = normalizeListing(item, index);
+    const key = getListingMergeKey(normalized);
+    const existing = mergedMap.get(key);
+
+    mergedMap.set(
+      key,
+      existing
+        ? normalizeListing({
+            ...normalized,
+            ...existing,
+            address: hasMeaningfulValue(existing.address, ["address not provided", "address not available"])
+              ? existing.address
+              : normalized.address,
+            facilities: hasMeaningfulValue(existing.facilities)
+              ? existing.facilities
+              : normalized.facilities,
+            roomType: hasMeaningfulValue(existing.roomType, ["standard"])
+              ? existing.roomType
+              : normalized.roomType,
+            occupancy: hasMeaningfulValue(existing.occupancy, ["any"])
+              ? existing.occupancy
+              : normalized.occupancy,
+            image: hasMeaningfulValue(existing.image)
+              ? existing.image
+              : normalized.image,
+            contactNumber: hasMeaningfulValue(existing.contactNumber)
+              ? existing.contactNumber
+              : normalized.contactNumber,
+            rating: Number(existing.rating || 0) || Number(normalized.rating || 0),
+            availableRooms:
+              Number(existing.availableRooms ?? 0) > 0 ? existing.availableRooms : normalized.availableRooms,
+          })
+        : normalized
+    );
+  });
+
+  return Array.from(mergedMap.values());
+};
+
+const getLiveListings = (listings) =>
+  listings.filter((listing) => String(listing.status || "Active").toLowerCase() === "active");
+
 const Browse = () => {
   const navigate = useNavigate();
-  const [pgs, setPgs] = useState(fallbackPgs);
+  const [pgs, setPgs] = useState(() => mergeListings(getLiveListings(getLandlordListings()), fallbackPgs));
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [minRent, setMinRent] = useState("");
@@ -169,19 +332,44 @@ const Browse = () => {
   const [budget, setBudget] = useState("");
   const [showDetails, setShowDetails] = useState(false);
 
+  const syncPgs = (apiItems = []) => {
+    setPgs(mergeListings(getLiveListings(getLandlordListings()), apiItems, fallbackPgs));
+  };
+
   const fetchPGs = async () => {
     try {
       const res = await axios.get("/pg/pg");
       if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
-        setPgs(res.data.data);
+        syncPgs(res.data.data);
+        return;
       }
     } catch (err) {
       console.log(err);
     }
+
+    syncPgs();
   };
 
   useEffect(() => {
     fetchPGs();
+
+    const handleListingsUpdated = () => {
+      syncPgs();
+    };
+
+    const handleStorage = (event) => {
+      if (event.key === "pgfinder.landlord.listings") {
+        syncPgs();
+      }
+    };
+
+    window.addEventListener(landlordListingsUpdatedEvent, handleListingsUpdated);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener(landlordListingsUpdatedEvent, handleListingsUpdated);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const filteredPgs = useMemo(() => {
@@ -191,7 +379,8 @@ const Browse = () => {
         q === "" ||
         (pg.name && pg.name.toLowerCase().includes(q)) ||
         (pg.location && pg.location.toLowerCase().includes(q)) ||
-        (pg.address && pg.address.toLowerCase().includes(q));
+        (pg.address && pg.address.toLowerCase().includes(q)) ||
+        (pg.contactNumber && pg.contactNumber.toLowerCase().includes(q));
 
       const loc = locationFilter.trim().toLowerCase();
       const matchesLocation =
@@ -208,10 +397,7 @@ const Browse = () => {
         .split(",")
         .map((item) => item.trim().toLowerCase())
         .filter(Boolean);
-      const pgFacs = (pg.facilities || "")
-        .split(",")
-        .map((item) => item.trim().toLowerCase())
-        .filter(Boolean);
+      const pgFacs = getFacilityList(pg).map((item) => item.toLowerCase());
       const matchesFacilities =
         facs.length === 0 || facs.some((facility) => pgFacs.includes(facility));
 
@@ -280,7 +466,7 @@ const Browse = () => {
             <div>
               <h2 className="text-xl font-bold text-slate-900">Choose your next PG</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Filter by city, rent, and facilities to get to the right option faster.
+                Filter by city, rent, facilities, or landlord contact to get to the right option faster.
               </p>
             </div>
 
@@ -305,7 +491,7 @@ const Browse = () => {
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <input
               className={inputClassName}
-              placeholder="Search by name, location, or address"
+              placeholder="Search by name, location, address, or contact"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -397,7 +583,7 @@ const Browse = () => {
               >
                 <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
                   <img
-                    src={pg.image || "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2"}
+                    src={getListingImage(pg)}
                     alt={pg.name}
                     className="h-full w-full object-cover transition duration-500 hover:scale-105"
                   />
@@ -414,13 +600,22 @@ const Browse = () => {
                     </span>
                   </div>
 
-                  <p className="mt-4 text-sm leading-6 text-slate-600">{pg.address || "Address not available"}</p>
+                  <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <p>
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Address</span>
+                        <span className="mt-1 block font-semibold text-slate-900">{pg.address || "Address not available"}</span>
+                      </p>
+                      <p>
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Rating</span>
+                        <span className="mt-1 block font-semibold text-slate-900">{Number(pg.rating || 0).toFixed(1)} / 5</span>
+                      </p>
+                    </div>
+                    <p className="mt-4 leading-6 text-slate-600">{getListingDescription(pg)}</p>
+                  </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {(pg.facilities || "No facilities listed")
-                      .split(",")
-                      .map((facility) => facility.trim())
-                      .filter(Boolean)
+                    {(getFacilityList(pg).length ? getFacilityList(pg) : ["No facilities listed"])
                       .map((facility) => (
                         <span
                           key={`${pg._id}-${facility}`}
@@ -450,6 +645,21 @@ const Browse = () => {
                     </p>
                   </div>
 
+                  <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <p>
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Landlord contact</span>
+                        <span className="mt-1 block font-semibold text-slate-900">{pg.contactNumber || "Not available"}</span>
+                      </p>
+                      <p>
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Availability status</span>
+                        <span className="mt-1 block font-semibold text-slate-900">
+                          {Number(pg.availableRooms || 0) > 0 ? `${pg.availableRooms} room${Number(pg.availableRooms) === 1 ? "" : "s"} open` : "Currently full"}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => navigate("/user/booking", { state: { selectedPG: pg } })}
@@ -477,3 +687,10 @@ const Browse = () => {
 };
 
 export default Browse;
+
+
+
+
+
+
+

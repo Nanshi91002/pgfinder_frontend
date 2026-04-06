@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import {
   createLocalId,
@@ -6,6 +6,8 @@ import {
   formatDate,
   getFacilityList,
   getLandlordListings,
+  getListingDescription,
+  getListingImage,
   normalizeListing,
   saveLandlordListings,
 } from "./landlordData";
@@ -23,6 +25,7 @@ const emptyForm = {
   image: "",
   status: "Active",
   genderPreference: "Any",
+  contactNumber: "",
   description: "",
   featured: false,
 };
@@ -81,7 +84,7 @@ const ManagePg = () => {
   const handleSubmit = (event) => {
     event.preventDefault();
 
-    if (!form.name.trim() || !form.location.trim() || !form.rent || !form.totalRooms) {
+    if (!form.name.trim() || !form.location.trim() || !form.rent || !form.totalRooms || !form.contactNumber.trim()) {
       return;
     }
 
@@ -119,6 +122,7 @@ const ManagePg = () => {
       image: listing.image,
       status: listing.status,
       genderPreference: listing.genderPreference,
+      contactNumber: listing.contactNumber || "",
       description: listing.description,
       featured: Boolean(listing.featured),
     });
@@ -145,7 +149,7 @@ const ManagePg = () => {
     return listings.filter((listing) => {
       const matchesSearch =
         !search ||
-        [listing.name, listing.location, listing.address]
+        [listing.name, listing.location, listing.address, listing.contactNumber]
           .filter(Boolean)
           .some((value) => value.toLowerCase().includes(search.toLowerCase()));
       const matchesStatus = !statusFilter || listing.status === statusFilter;
@@ -184,7 +188,9 @@ const ManagePg = () => {
                 <p className="text-xs uppercase tracking-[0.25em] text-slate-400">{stat.label}</p>
                 <p className="mt-2 text-3xl font-bold text-slate-900">{stat.value}</p>
               </div>
-            ))}
+              </article>
+        );
+        })}
           </div>
         </div>
 
@@ -216,11 +222,12 @@ const ManagePg = () => {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <input placeholder="Address" className={inputClassName} value={form.address} onChange={(e) => updateField("address", e.target.value)} />
             <input placeholder="Facilities, comma separated" className={inputClassName} value={form.facilities} onChange={(e) => updateField("facilities", e.target.value)} />
+            <input placeholder="Landlord contact number" className={inputClassName} value={form.contactNumber} onChange={(e) => updateField("contactNumber", e.target.value)} />
             <input placeholder="Total rooms" type="number" className={inputClassName} value={form.totalRooms} onChange={(e) => updateField("totalRooms", e.target.value)} />
-            <input placeholder="Available rooms" type="number" className={inputClassName} value={form.availableRooms} onChange={(e) => updateField("availableRooms", e.target.value)} />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <input placeholder="Available rooms" type="number" className={inputClassName} value={form.availableRooms} onChange={(e) => updateField("availableRooms", e.target.value)} />
             <select className={inputClassName} value={form.roomType} onChange={(e) => updateField("roomType", e.target.value)}>
               <option>Single Premium</option>
               <option>Single AC</option>
@@ -238,6 +245,9 @@ const ManagePg = () => {
               <option>Male</option>
               <option>Female</option>
             </select>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <select className={inputClassName} value={form.status} onChange={(e) => updateField("status", e.target.value)}>
               <option>Active</option>
               <option>Maintenance</option>
@@ -275,7 +285,7 @@ const ManagePg = () => {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h3 className="text-xl font-bold text-slate-900">Portfolio list</h3>
-            <p className="mt-1 text-sm text-slate-600">Search by property, city, or address and filter down to the listings you need to update next.</p>
+            <p className="mt-1 text-sm text-slate-600">Search by property, city, address, or contact number and filter down to the listings you need to update next.</p>
           </div>
 
           <div className="grid gap-3 md:grid-cols-3 lg:min-w-[42rem]">
@@ -292,13 +302,16 @@ const ManagePg = () => {
       </section>
 
       <section className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {filteredListings.map((listing) => (
+        {filteredListings.map((listing) => {
+          const reviewSummary = getListingReviewSummary(listing);
+
+          return (
           <article
             key={listing._id}
             className="overflow-hidden rounded-[1.75rem] border border-slate-100 bg-white shadow-lg shadow-slate-100 transition hover:-translate-y-1 hover:shadow-2xl hover:shadow-slate-200"
           >
             <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
-              <img src={listing.image} alt={listing.name} className="h-full w-full object-cover" />
+              <img src={getListingImage(listing)} alt={listing.name} className="h-full w-full object-cover" />
             </div>
 
             <div className="p-6">
@@ -306,25 +319,33 @@ const ManagePg = () => {
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.25em] text-indigo-600">{listing.featured ? "Featured property" : "Property"}</p>
                   <h3 className="mt-2 text-xl font-bold text-slate-900">{listing.name}</h3>
-                  <p className="mt-1 text-sm text-slate-500">{listing.location} • {listing.genderPreference}</p>
+                  <p className="mt-1 text-sm text-slate-500">{listing.location} - {listing.genderPreference}</p>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{listing.status}</span>
+                <div className="flex flex-col items-end gap-2">
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{listing.status}</span>
+                  <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-700">{Number(reviewSummary.averageRating || 0).toFixed(1)} / 5</span>
+                </div>
               </div>
 
-              <p className="mt-4 text-sm leading-6 text-slate-600">{listing.description}</p>
+              <p className="mt-4 text-sm leading-6 text-slate-600">{getListingDescription(listing)}</p>
+
+              <p className="mt-3 text-sm text-slate-500">{reviewSummary.reviewCount} review{reviewSummary.reviewCount === 1 ? "" : "s"}</p>
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {getFacilityList(listing).slice(0, 5).map((facility) => (
                   <span key={`${listing._id}-${facility}`} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
                     {facility}
                   </span>
-                ))}
+                  </article>
+        );
+        })}
               </div>
 
               <div className="mt-5 grid gap-3 rounded-3xl bg-slate-50 p-4 text-sm text-slate-600">
                 <p><span className="font-semibold text-slate-900">Rent:</span> {formatCurrency(listing.rent)}</p>
                 <p><span className="font-semibold text-slate-900">Rooms:</span> {listing.availableRooms} available of {listing.totalRooms}</p>
                 <p><span className="font-semibold text-slate-900">Address:</span> {listing.address}</p>
+                <p><span className="font-semibold text-slate-900">Contact:</span> {listing.contactNumber || "Not provided"}</p>
                 <p><span className="font-semibold text-slate-900">Updated:</span> {formatDate(listing.updatedAt)}</p>
               </div>
 
@@ -341,7 +362,9 @@ const ManagePg = () => {
               </div>
             </div>
           </article>
-        ))}
+          </article>
+        );
+        })}
       </section>
 
       {filteredListings.length === 0 ? (
@@ -355,4 +378,3 @@ const ManagePg = () => {
 };
 
 export default ManagePg;
-
