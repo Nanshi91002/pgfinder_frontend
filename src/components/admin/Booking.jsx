@@ -1,6 +1,9 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+
+const localUserDirectoryStorageKey = "pgfinder.userDirectory";
 import {
+  bookingsUpdatedEvent,
   enrichBooking,
   formatCurrency,
   formatDate,
@@ -12,6 +15,20 @@ import {
 } from "./landlordData";
 
 const statusOptions = ["Pending", "Approved", "Rejected", "Checked In", "Completed"];
+
+const toDisplayNameFromEmail = (email) => {
+  const normalized = String(email || "").trim();
+  if (!normalized || normalized === "N/A") {
+    return "User";
+  }
+
+  const localPart = normalized.split("@")[0] || normalized;
+  return localPart
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ") || "User";
+};
 
 const getStatusTone = (status) => {
   const normalized = status?.toLowerCase();
@@ -36,28 +53,164 @@ const Booking = () => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
-  useEffect(() => {
-    const listings = getLandlordListings();
-    const listingMap = Object.fromEntries(listings.map((item) => [item._id, item]));
-    const statusMap = getBookingStatusMap();
-    const localBookings = getLocalBookings();
-
-    const setMerged = (apiBookings = []) => {
-      const merged = [...localBookings, ...apiBookings]
-        .map((item) => enrichBooking(item, listingMap, statusMap))
-        .sort((a, b) => new Date(b.bookingDate || 0) - new Date(a.bookingDate || 0));
-      setBookings(merged);
+  const hydrateLocalGuestDetails = async (localBookings) => {
+    const readLocalUserDirectory = () => {
+      try {
+        const saved = window.localStorage.getItem(localUserDirectoryStorageKey);
+        const parsed = saved ? JSON.parse(saved) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
     };
 
-    axios
-      .get("/booking/bookings")
-      .then((response) => {
+    const localUserDirectory = readLocalUserDirectory();
+    const missingGuestUserIds = Array.from(
+      new Set(
+        localBookings
+          .filter((booking) => {
+            const missingEmail = !booking.userEmail || booking.userEmail === "N/A";
+            const missingName = !booking.userName || booking.userName === "Guest user";
+            return booking.userId && (missingEmail || missingName);
+          })
+          .map((booking) => booking.userId)
+          .filter(Boolean)
+      )
+    );
+
+    if (!missingGuestUserIds.length) {
+      return localBookings;
+    }
+
+    const resolveUser = async (userId) => {
+      const localUser = localUserDirectory[userId];
+      if (localUser?.userName || localUser?.userEmail) {
+        return {
+          userName: localUser.userName || toDisplayNameFromEmail(localUser.userEmail),
+          userEmail: localUser.userEmail || "N/A",
+        };
+      }
+
+      try {
+        const response = await axios.get(`/user/user/${userId}`);
+        const user = response.data?.data || response.data?.user || response.data;
+        const userName =
+          `${user?.firstName || ""} ${user?.lastName || ""}`.trim() ||
+          user?.name ||
+          user?.email ||
+          "";
+        const userEmail = user?.email || "N/A";
+
+        if (userName || userEmail !== "N/A") {
+          return {
+            userName: userName || toDisplayNameFromEmail(userEmail),
+            userEmail,
+          };
+        }
+      } catch {
+        // Fall through to the collection lookup.
+      }
+
+      try {
+        const response = await axios.get("/user/user/");
+        const users = Array.isArray(response.data?.data)
+          ? response.data.data
+          : Array.isArray(response.data)
+            ? response.data
+            : [];
+        const user = users.find((item) => item?._id === userId || item?.id === userId);
+        const userName =
+          `${user?.firstName || ""} ${user?.lastName || ""}`.trim() ||
+          user?.name ||
+          user?.email ||
+          "";
+        const userEmail = user?.email || "N/A";
+
+        if (userName || userEmail !== "N/A") {
+          return {
+            userName: userName || toDisplayNameFromEmail(userEmail),
+            userEmail,
+          };
+        }
+      } catch {
+        // Ignore and use the final fallback below.
+      }
+
+      return {
+        userName: toDisplayNameFromEmail(""),
+        userEmail: "N/A",
+      };
+    };
+
+    const resolvedGuests = await Promise.all(
+      missingGuestUserIds.map(async (userId) => {
+        const guest = await resolveUser(userId);
+        return [userId, guest];
+      })
+    );
+
+    const guestMap = Object.fromEntries(resolvedGuests.filter(Boolean));
+    let hasUpdates = false;
+    const nextLocalBookings = localBookings.map((booking) => {
+      const guest = guestMap[booking.userId];
+
+      if (!guest) {
+        return booking;
+      }
+
+      const nextBooking = {
+        ...booking,
+        userName: booking.userName && booking.userName !== "Guest user" ? booking.userName : guest.userName,
+        userEmail: booking.userEmail && booking.userEmail !== "N/A" ? booking.userEmail : guest.userEmail,
+      };
+
+      if (nextBooking.userName !== booking.userName || nextBooking.userEmail !== booking.userEmail) {
+        hasUpdates = true;
+      }
+
+      return nextBooking;
+    });
+
+    if (hasUpdates) {
+      saveLocalBookings(nextLocalBookings);
+    }
+
+    return nextLocalBookings;
+  };
+
+  useEffect(() => {
+    const loadBookings = async () => {
+      const listings = getLandlordListings();
+      const listingMap = Object.fromEntries(listings.map((item) => [item._id, item]));
+      const statusMap = getBookingStatusMap();
+      const localBookings = await hydrateLocalGuestDetails(getLocalBookings());
+
+      const setMerged = (apiBookings = []) => {
+        const merged = [...localBookings, ...apiBookings]
+          .map((item) => enrichBooking(item, listingMap, statusMap))
+          .sort((a, b) => new Date(b.bookingDate || 0) - new Date(a.bookingDate || 0));
+        setBookings(merged);
+      };
+
+      try {
+        const response = await axios.get("/booking/bookings");
         const apiBookings = Array.isArray(response.data?.data) ? response.data.data : [];
         setMerged(apiBookings);
-      })
-      .catch(() => {
+      } catch {
         setMerged();
-      });
+      }
+    };
+
+    loadBookings();
+    window.addEventListener(bookingsUpdatedEvent, loadBookings);
+    window.addEventListener("storage", loadBookings);
+    window.addEventListener("focus", loadBookings);
+
+    return () => {
+      window.removeEventListener(bookingsUpdatedEvent, loadBookings);
+      window.removeEventListener("storage", loadBookings);
+      window.removeEventListener("focus", loadBookings);
+    };
   }, []);
 
   const updateBookingStatus = (bookingId, nextStatus) => {

@@ -4,12 +4,27 @@ import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { setStoredUserRole } from "./admin/landlordData";
+import { saveStoredUserProfile } from "./user/userAccountData";
 
 const perks = [
   "Browse verified PGs and compare options faster",
   "Track bookings and manage your stay in one place",
   "List your property if you are an owner or admin",
 ];
+
+const toDisplayNameFromEmail = (email) => {
+  const normalized = String(email || "").trim();
+  if (!normalized) {
+    return "User";
+  }
+
+  const localPart = normalized.split("@")[0] || normalized;
+  return localPart
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ") || "User";
+};
 
 const Signup = () => {
   const { register, handleSubmit } = useForm();
@@ -29,17 +44,36 @@ const Signup = () => {
         }
 
         setStoredUserRole(resolvedRole);
-        localStorage.setItem(
-          "pgfinder.userProfile",
-          JSON.stringify({
-            fullName: `${data.firstName || ""} ${data.lastName || ""}`.trim(),
-            email: data.email || "",
-          })
-        );
+        const profile = saveStoredUserProfile({
+          fullName: `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+          email: data.email || "",
+          phone: data.phone || "",
+          city: data.city || "",
+          role: resolvedRole,
+          joinedAt: createdUser?.createdAt || new Date().toISOString(),
+        });
+        if (createdUserId) {
+          const userDirectory = JSON.parse(localStorage.getItem("pgfinder.userDirectory") || "{}");
+          localStorage.setItem(
+            "pgfinder.userDirectory",
+            JSON.stringify({
+              ...userDirectory,
+              [createdUserId]: {
+                userName: profile.fullName || toDisplayNameFromEmail(profile.email),
+                userEmail: profile.email || "N/A",
+              },
+            })
+          );
+        }
 
         toast.success("User registered successfully!!!");
 
-        if (resolvedRole === "owner" || resolvedRole === "admin") {
+        if (resolvedRole === "admin") {
+          navigate("/admin", { replace: true });
+          return;
+        }
+
+        if (resolvedRole === "owner") {
           navigate("/landlord", { replace: true });
           return;
         }
@@ -131,4 +165,5 @@ const Signup = () => {
 };
 
 export default Signup;
+
 

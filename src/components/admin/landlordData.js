@@ -1,5 +1,6 @@
 const landlordListingsStorageKey = "pgfinder.landlord.listings";
 export const landlordListingsUpdatedEvent = "pgfinder:listings-updated";
+export const bookingsUpdatedEvent = "pgfinder:bookings-updated";
 const localBookingStorageKey = "pgfinder.bookings";
 const bookingStatusStorageKey = "pgfinder.admin.bookingStatus";
 const localReviewsStorageKey = "pgfinder.reviews";
@@ -406,6 +407,9 @@ export const getLocalBookings = () => readStorage(localBookingStorageKey, []);
 
 export const saveLocalBookings = (bookings) => {
   writeStorage(localBookingStorageKey, bookings);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(bookingsUpdatedEvent));
+  }
   return bookings;
 };
 
@@ -434,6 +438,20 @@ export const getListingReviewSummary = (listing = {}) => {
     averageRating,
     reviewCount: matchingReviews.length,
   };
+};
+
+export const getListingReviews = (listing = {}) => {
+  const listingKey = getListingFallbackKey(listing);
+
+  return getReviews()
+    .filter((review) => {
+      const reviewKey = getListingFallbackKey({
+        name: review.pgName,
+        location: review.pgLocation,
+      });
+      return reviewKey && reviewKey === listingKey;
+    })
+    .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
 };
 
 export const saveReviews = (reviews) => {
@@ -533,6 +551,9 @@ export const getOverviewMetrics = (listings, bookings, reviews) => {
     reviewAverage,
   };
 };
+
+
+
 
 
 

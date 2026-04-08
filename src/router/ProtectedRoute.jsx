@@ -12,7 +12,7 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   }
 
   if (Array.isArray(allowedRoles) && allowedRoles.length > 0 && !allowedRoles.includes(userRole)) {
-    const fallbackPath = userRole === "owner" || userRole === "admin" ? "/landlord" : "/user/browse";
+    const fallbackPath = userRole === "admin" ? "/admin" : userRole === "owner" ? "/landlord" : "/user/browse";
     return <Navigate to={fallbackPath} replace />;
   }
 

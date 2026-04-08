@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate, useLocation } from "react-router-dom";
+import { toast } from "react-toastify";
 import { enrichBooking, formatCurrency, formatDate, getBookingStatusMap, getLandlordListings } from "../components/admin/landlordData";
 
 const paymentOptions = [
@@ -13,7 +14,26 @@ const paymentOptions = [
 const localBookingStorageKey = "pgfinder.bookings";
 const localReviewsStorageKey = "pgfinder.reviews";
 const userProfileStorageKey = "pgfinder.userProfile";
+const localUserDirectoryStorageKey = "pgfinder.userDirectory";
 const reviewsUpdatedEvent = "pgfinder:reviews-updated";
+const bookingsUpdatedEvent = "pgfinder:bookings-updated";
+const razorpayScriptUrl = "https://checkout.razorpay.com/v1/checkout.js";
+
+let razorpayScriptPromise;
+
+const toDisplayNameFromEmail = (email) => {
+  const normalized = String(email || "").trim();
+  if (!normalized || normalized === "N/A") {
+    return "User";
+  }
+
+  const localPart = normalized.split("@")[0] || normalized;
+  return localPart
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ") || "User";
+};
 
 const MyBookings = () => {
   const [bookings, setBookings] = useState([]);
@@ -21,9 +41,12 @@ const MyBookings = () => {
   const [reviewForms, setReviewForms] = useState({});
   const [paymentMethod, setPaymentMethod] = useState("card");
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const selectedPG = location.state?.selectedPG;
+  const bookingRequestId = location.state?.bookingRequestId;
+  const [activeBookingId, setActiveBookingId] = useState(null);
 
   const selectedListing = useMemo(() => {
     if (!selectedPG) {
@@ -47,6 +70,7 @@ const MyBookings = () => {
   const saveLocalBookings = (bookingsToSave) => {
     try {
       localStorage.setItem(localBookingStorageKey, JSON.stringify(bookingsToSave));
+      window.dispatchEvent(new Event(bookingsUpdatedEvent));
     } catch (err) {
       console.warn("Could not save local bookings", err);
     }
@@ -79,6 +103,61 @@ const MyBookings = () => {
     }
   };
 
+  const getStoredBookingGuest = () => {
+    const storedUser = getStoredUserProfile();
+
+    return {
+      userName: storedUser?.fullName || toDisplayNameFromEmail(storedUser?.email),
+      userEmail: storedUser?.email || "N/A",
+    };
+  };
+
+  const persistGuestDirectoryEntry = (userId, guest) => {
+    if (!userId) {
+      return;
+    }
+
+    try {
+      const saved = localStorage.getItem(localUserDirectoryStorageKey);
+      const userDirectory = saved ? JSON.parse(saved) : {};
+      localStorage.setItem(
+        localUserDirectoryStorageKey,
+        JSON.stringify({
+          ...(userDirectory && typeof userDirectory === "object" ? userDirectory : {}),
+          [userId]: {
+            userName: guest.userName || toDisplayNameFromEmail(guest.userEmail),
+            userEmail: guest.userEmail || "N/A",
+          },
+        })
+      );
+    } catch (err) {
+      console.warn("Could not save user directory", err);
+    }
+  };
+
+  const hydrateCurrentUserBookings = (currentUserId) => {
+    if (!currentUserId) {
+      return;
+    }
+
+    const guest = getStoredBookingGuest();
+    persistGuestDirectoryEntry(currentUserId, guest);
+
+    const nextLocalBookings = getLocalBookings().map((booking) => {
+      if (booking.userId !== currentUserId) {
+        return booking;
+      }
+
+      return {
+        ...booking,
+        userName: guest.userName || booking.userName || toDisplayNameFromEmail(guest.userEmail),
+        userEmail: guest.userEmail || booking.userEmail || "N/A",
+      };
+    });
+
+    saveLocalBookings(nextLocalBookings);
+  };
+
   const loadReviews = () => {
     setReviews(getLocalReviews());
   };
@@ -91,6 +170,8 @@ const MyBookings = () => {
         navigate("/login");
         return;
       }
+
+      hydrateCurrentUserBookings(userId);
 
       const listings = getLandlordListings();
       const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
@@ -121,31 +202,194 @@ const MyBookings = () => {
     }
   };
 
-  const handleConfirmPayment = () => {
-    if (!selectedListing) return;
-
+  const upsertLocalBooking = (bookingUpdater) => {
     const userId = localStorage.getItem("userId");
-    const newBooking = {
-      _id: `local-${Date.now()}`,
-      pg_id: selectedListing,
-      booking_date: new Date().toISOString(),
-      status: "Confirmed",
-      userId,
-      paymentMethod,
-      amount: selectedListing.rent,
-    };
+    const listings = getLandlordListings();
+    const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
+    const statusMap = getBookingStatusMap();
+    const nextLocalBookings = bookingUpdater(getLocalBookings());
+    saveLocalBookings(nextLocalBookings);
+    const nextBookings = nextLocalBookings
+      .filter((booking) => booking.userId === userId)
+      .map((booking) => enrichBooking(booking, listingMap, statusMap));
+    setBookings(nextBookings);
+    return nextLocalBookings;
+  };
 
-    setBookings((prev) => {
-      const listings = getLandlordListings();
-      const listingMap = Object.fromEntries(listings.map((listing) => [listing._id, listing]));
-      const statusMap = getBookingStatusMap();
-      const savedBookings = [newBooking, ...prev.map((booking) => ({ ...booking, listing: undefined }))];
-      saveLocalBookings(savedBookings);
-      return savedBookings.map((booking) => enrichBooking(booking, listingMap, statusMap));
+  const ensureRazorpayScript = () => {
+    if (typeof window === "undefined") {
+      return Promise.resolve(false);
+    }
+
+    if (window.Razorpay) {
+      return Promise.resolve(true);
+    }
+
+    if (!razorpayScriptPromise) {
+      razorpayScriptPromise = new Promise((resolve) => {
+        const existingScript = document.querySelector(`script[src="${razorpayScriptUrl}"]`);
+
+        if (existingScript) {
+          existingScript.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+          existingScript.addEventListener("error", () => resolve(false), { once: true });
+          return;
+        }
+
+        const script = document.createElement("script");
+        script.src = razorpayScriptUrl;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+      });
+    }
+
+    return razorpayScriptPromise;
+  };
+
+  const completeSuccessfulPayment = (paymentDetails = {}) => {
+    if (!selectedListing) {
+      return;
+    }
+
+    const nextId = activeBookingId || `local-${Date.now()}`;
+    const guest = getStoredBookingGuest();
+
+    upsertLocalBooking((currentBookings) => {
+      const existingIndex = currentBookings.findIndex((booking) => booking._id === nextId);
+      const nextBooking = {
+        ...(existingIndex >= 0 ? currentBookings[existingIndex] : {}),
+        _id: nextId,
+        bookingRequestId: bookingRequestId || nextId,
+        pg_id: selectedListing,
+        booking_date: existingIndex >= 0 ? currentBookings[existingIndex].booking_date : new Date().toISOString(),
+        status: "Confirmed",
+        userId: localStorage.getItem("userId"),
+        userName: guest.userName,
+        userEmail: guest.userEmail,
+        paymentMethod,
+        amount: selectedListing.rent,
+        paymentId: paymentDetails.razorpay_payment_id || paymentDetails.paymentId || "",
+        orderId: paymentDetails.razorpay_order_id || paymentDetails.orderId || "",
+        paymentSignature: paymentDetails.razorpay_signature || paymentDetails.signature || "",
+      };
+
+      if (existingIndex >= 0) {
+        const nextBookings = [...currentBookings];
+        nextBookings[existingIndex] = nextBooking;
+        return nextBookings;
+      }
+
+      return [nextBooking, ...currentBookings];
     });
 
+    setActiveBookingId(nextId);
     setPaymentSuccess(true);
   };
+
+  const createRazorpayOrder = async () => {
+    const normalizedReceipt = String(bookingRequestId || `booking-${Date.now()}`);
+    const response = await axios.post("/payment/create-order", {
+      amount: Math.round(Number(selectedListing?.rent || 0) * 100),
+      currency: "INR",
+      receipt: normalizedReceipt,
+      notes: {
+        bookingRequestId: String(bookingRequestId || ""),
+        listingId: String(selectedListing?._id || ""),
+        listingName: String(selectedListing?.name || ""),
+      },
+    });
+
+    const responseData = response.data || {};
+    const payload = responseData.data || responseData;
+    const order = payload.order || payload;
+    const orderId = order.id || order.order_id;
+    const keyId =
+      responseData.key ||
+      responseData.keyId ||
+      responseData.key_id ||
+      payload.key ||
+      payload.keyId ||
+      payload.key_id ||
+      import.meta.env.VITE_RAZORPAY_KEY_ID;
+
+    if (!orderId || !keyId) {
+      throw new Error("Razorpay order details are incomplete.");
+    }
+
+    return {
+      amount: Number(order.amount || Math.round(Number(selectedListing?.rent || 0) * 100)),
+      currency: order.currency || "INR",
+      id: orderId,
+      keyId,
+    };
+  };
+
+  const openRazorpayCheckout = async () => {
+    if (!selectedListing || paymentLoading) {
+      return;
+    }
+
+    if (paymentMethod === "cod") {
+      completeSuccessfulPayment({ paymentId: "cash-on-arrival", orderId: "cod" });
+      return;
+    }
+
+    setPaymentLoading(true);
+
+    try {
+      const scriptLoaded = await ensureRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error("Could not load Razorpay Checkout.");
+      }
+
+      const order = await createRazorpayOrder();
+      const guest = getStoredBookingGuest();
+
+      const razorpay = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: "PG Finder",
+        description: `Booking for ${selectedListing.name}`,
+        order_id: order.id,
+        handler: (response) => {
+          completeSuccessfulPayment(response);
+          setPaymentLoading(false);
+          toast.success("Payment completed successfully.");
+        },
+        prefill: {
+          name: guest.userName,
+          email: guest.userEmail !== "N/A" ? guest.userEmail : "",
+          contact: "",
+        },
+        notes: {
+          listingId: selectedListing._id,
+          listingName: selectedListing.name,
+          bookingRequestId: bookingRequestId || "",
+        },
+        theme: {
+          color: "#4f46e5",
+        },
+        modal: {
+          ondismiss: () => {
+            setPaymentLoading(false);
+          },
+        },
+      });
+
+      razorpay.on("payment.failed", (response) => {
+        setPaymentLoading(false);
+        toast.error(response.error?.description || "Payment failed. Please try again.");
+      });
+
+      razorpay.open();
+    } catch (error) {
+      setPaymentLoading(false);
+      toast.error(error.response?.data?.message || error.message || "Could not start Razorpay Checkout.");
+    }
+  };
+
 
   const updateReviewForm = (bookingId, field, value) => {
     setReviewForms((prev) => ({
@@ -213,6 +457,11 @@ const MyBookings = () => {
   };
 
   useEffect(() => {
+    const userId = localStorage.getItem("userId");
+    if (userId) {
+      hydrateCurrentUserBookings(userId);
+    }
+
     fetchBookings();
     loadReviews();
 
@@ -227,6 +476,56 @@ const MyBookings = () => {
     };
   }, []);
 
+
+  useEffect(() => {
+    if (!selectedListing || !bookingRequestId) {
+      return;
+    }
+
+    const userId = localStorage.getItem("userId");
+    if (!userId) {
+      return;
+    }
+
+    const guest = getStoredBookingGuest();
+    const existingBooking = getLocalBookings().find((booking) => booking.bookingRequestId === bookingRequestId);
+
+    if (existingBooking) {
+      if (!existingBooking.userName || !existingBooking.userEmail) {
+        upsertLocalBooking((currentBookings) =>
+          currentBookings.map((booking) =>
+            booking._id === existingBooking._id
+              ? {
+                  ...booking,
+                  userName: booking.userName || guest.userName,
+                  userEmail: booking.userEmail || guest.userEmail,
+                }
+              : booking
+          )
+        );
+      }
+
+      setActiveBookingId(existingBooking._id);
+      setPaymentSuccess(existingBooking.status === "Confirmed");
+      return;
+    }
+
+    const createdBooking = {
+      _id: `local-${Date.now()}` ,
+      bookingRequestId,
+      pg_id: selectedListing,
+      booking_date: new Date().toISOString(),
+      status: "Pending",
+      userId,
+      userName: guest.userName,
+      userEmail: guest.userEmail,
+      amount: selectedListing.rent,
+    };
+
+    upsertLocalBooking((currentBookings) => [createdBooking, ...currentBookings]);
+    setActiveBookingId(createdBooking._id);
+    setPaymentSuccess(false);
+  }, [bookingRequestId, selectedListing]);
   const stats = useMemo(() => {
     const total = bookings.length;
     const confirmed = bookings.filter((booking) => booking.status === "Confirmed").length;
@@ -327,8 +626,17 @@ const MyBookings = () => {
                     </label>
 
                     <div className="mt-5 flex flex-wrap gap-3">
-                      <button type="button" onClick={handleConfirmPayment} className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600">
-                        Pay {formatCurrency(selectedListing.rent)}
+                      <button
+                        type="button"
+                        onClick={openRazorpayCheckout}
+                        disabled={paymentLoading}
+                        className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {paymentLoading
+                          ? "Opening Razorpay..."
+                          : paymentMethod === "cod"
+                            ? "Confirm Booking"
+                            : `Pay ${formatCurrency(selectedListing.rent)}`}
                       </button>
                       <button type="button" onClick={() => navigate("/user/browse")} className="rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">
                         Cancel
@@ -463,3 +771,4 @@ const MyBookings = () => {
 };
 
 export default MyBookings;
+

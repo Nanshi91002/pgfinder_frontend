@@ -2,6 +2,21 @@
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { setStoredUserRole } from "./admin/landlordData";
+import { saveStoredUserProfile } from "./user/userAccountData";
+
+const toDisplayNameFromEmail = (email) => {
+  const normalized = String(email || "").trim();
+  if (!normalized) {
+    return "User";
+  }
+
+  const localPart = normalized.split("@")[0] || normalized;
+  return localPart
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ") || "User";
+};
 
 const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
   const navigate = useNavigate();
@@ -38,17 +53,31 @@ const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
       const response = await axios.post("/user/login", { email, password });
       const loggedInUser = response.data.user;
       const role = loggedInUser?.role || localStorage.getItem("pgfinder.userRole") || "user";
-      const targetPath = role === "owner" || role === "admin"
-        ? (redirectPath.startsWith("/landlord") || redirectPath.startsWith("/admin") ? "/landlord" : "/landlord")
-        : redirectPath;
+      const targetPath = role === "admin"
+        ? "/admin"
+        : role === "owner"
+          ? "/landlord"
+          : redirectPath;
 
       localStorage.setItem("userId", loggedInUser._id);
       setStoredUserRole(role);
+      const profile = saveStoredUserProfile({
+        fullName: `${loggedInUser.firstName || ""} ${loggedInUser.lastName || ""}`.trim(),
+        email: loggedInUser.email || email,
+        phone: loggedInUser.phone || loggedInUser.mobile || "",
+        city: loggedInUser.city || "",
+        role,
+        joinedAt: loggedInUser.createdAt || new Date().toISOString(),
+      });
+      const userDirectory = JSON.parse(localStorage.getItem("pgfinder.userDirectory") || "{}");
       localStorage.setItem(
-        "pgfinder.userProfile",
+        "pgfinder.userDirectory",
         JSON.stringify({
-          fullName: `${loggedInUser.firstName || ""} ${loggedInUser.lastName || ""}`.trim(),
-          email: loggedInUser.email || email,
+          ...userDirectory,
+          [loggedInUser._id]: {
+            userName: profile.fullName || toDisplayNameFromEmail(profile.email),
+            userEmail: profile.email || "N/A",
+          },
         })
       );
       onClose();
@@ -142,4 +171,5 @@ const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
 };
 
 export default LoginModal;
+
 

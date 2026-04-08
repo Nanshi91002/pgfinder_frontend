@@ -1,6 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getLandlordListings, landlordListingsUpdatedEvent } from "../admin/landlordData";
+import {
+  getLandlordListings,
+  getListingReviewSummary,
+  landlordListingsUpdatedEvent,
+} from "../admin/landlordData";
+import { saveSelectedUserPg } from "./userPgDetailsData";
 
 const getActiveListings = () =>
   getLandlordListings().filter((listing) => String(listing.status || "Active").toLowerCase() === "active");
@@ -32,6 +37,11 @@ const Location = () => {
     };
   }, []);
 
+  const openDetails = (listing) => {
+    saveSelectedUserPg(listing);
+    navigate(`/user/pg/${encodeURIComponent(String(listing._id))}`, { state: { selectedPG: listing } });
+  };
+
   const cities = useMemo(() => Array.from(new Set(listings.map((listing) => listing.location).filter(Boolean))), [listings]);
 
   const filteredListings = useMemo(() => {
@@ -49,7 +59,7 @@ const Location = () => {
           <p className="text-sm font-semibold uppercase tracking-[0.3em] text-indigo-600">Locations</p>
           <h2 className="mt-3 text-2xl font-bold text-slate-900">See active PGs by city</h2>
           <p className="mt-2 text-sm text-slate-600">
-            Active properties added by landlords automatically appear here under their saved city.
+            Choose a city and open the full PG details page before continuing to booking.
           </p>
 
           <select
@@ -65,20 +75,50 @@ const Location = () => {
         </section>
 
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredListings.map((listing) => (
-            <button
-              key={listing._id}
-              type="button"
-              onClick={() => navigate("/user/booking", { state: { selectedPG: listing } })}
-              className="rounded-[1.5rem] border border-slate-100 bg-white p-5 text-left shadow-md shadow-slate-100 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-200"
-            >
-              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-indigo-600">{listing.location}</p>
-              <h3 className="mt-3 text-xl font-bold text-slate-900">{listing.name}</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{listing.address}</p>
-              <p className="mt-4 text-sm text-slate-600">Available rooms: <span className="font-semibold text-slate-900">{listing.availableRooms}</span></p>
-              <p className="mt-1 text-sm text-slate-600">Monthly rent: <span className="font-semibold text-indigo-700">INR {Number(listing.rent || 0).toLocaleString("en-IN")}</span></p>
-            </button>
-          ))}
+          {filteredListings.map((listing) => {
+            const reviewSummary = getListingReviewSummary(listing);
+
+            return (
+              <article
+                key={listing._id}
+                className="rounded-[1.5rem] border border-slate-100 bg-white p-5 text-left shadow-md shadow-slate-100 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-200"
+              >
+                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-indigo-600">{listing.location}</p>
+                <div className="mt-3 flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openDetails(listing)}
+                    className="text-left text-xl font-bold text-slate-900 transition hover:text-indigo-700"
+                  >
+                    {listing.name}
+                  </button>
+                  <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-700">
+                    {Number(reviewSummary.averageRating || 0).toFixed(1)} / 5
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{listing.address}</p>
+                <p className="mt-4 text-sm text-slate-600">Available rooms: <span className="font-semibold text-slate-900">{listing.availableRooms}</span></p>
+                <p className="mt-1 text-sm text-slate-600">Monthly rent: <span className="font-semibold text-indigo-700">INR {Number(listing.rent || 0).toLocaleString("en-IN")}</span></p>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openDetails(listing)}
+                    className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                  >
+                    View Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/user/booking", { state: { selectedPG: listing, bookingRequestId: Date.now() } })}
+                    className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600"
+                  >
+                    Book Now
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </section>
 
         {filteredListings.length === 0 ? (
@@ -93,3 +133,4 @@ const Location = () => {
 };
 
 export default Location;
+

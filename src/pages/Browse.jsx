@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
@@ -6,9 +6,12 @@ import {
   getLandlordListings,
   getListingDescription,
   getListingImage,
+  getListingReviewSummary,
   landlordListingsUpdatedEvent,
   normalizeListing,
 } from "../components/admin/landlordData";
+import { saveSelectedUserPg } from "../components/user/userPgDetailsData";
+import { getSavedPgs, savedPgsUpdatedEvent, toggleSavedPg } from "../components/user/userAccountData";
 
 const fallbackPgs = [
   {
@@ -324,6 +327,7 @@ const getLiveListings = (listings) =>
 const Browse = () => {
   const navigate = useNavigate();
   const [pgs, setPgs] = useState(() => mergeListings(getLiveListings(getLandlordListings()), fallbackPgs));
+  const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [minRent, setMinRent] = useState("");
@@ -331,6 +335,17 @@ const Browse = () => {
   const [facilitiesFilter, setFacilitiesFilter] = useState("");
   const [budget, setBudget] = useState("");
   const [showDetails, setShowDetails] = useState(false);
+  const [savedPgIds, setSavedPgIds] = useState(() => getSavedPgs().map((item) => String(item._id)));
+
+  const openDetails = (pg) => {
+    saveSelectedUserPg(pg);
+    navigate(`/user/pg/${encodeURIComponent(String(pg._id))}`, { state: { selectedPG: pg } });
+  };
+
+  const handleToggleSavedPg = (pg) => {
+    const nextSaved = toggleSavedPg(pg);
+    setSavedPgIds(nextSaved.map((item) => String(item._id)));
+  };
 
   const syncPgs = (apiItems = []) => {
     setPgs(mergeListings(getLiveListings(getLandlordListings()), apiItems, fallbackPgs));
@@ -361,14 +376,36 @@ const Browse = () => {
       if (event.key === "pgfinder.landlord.listings") {
         syncPgs();
       }
+
+      if (event.key === "pgfinder.reviews") {
+        setReviewRefreshKey((value) => value + 1);
+      }
+
+      if (event.key === "pgfinder.user.savedPgs") {
+        setSavedPgIds(getSavedPgs().map((item) => String(item._id)));
+      }
+    };
+
+    const handleReviewsUpdated = () => {
+      setReviewRefreshKey((value) => value + 1);
+    };
+
+    const handleSavedPgsUpdated = () => {
+      setSavedPgIds(getSavedPgs().map((item) => String(item._id)));
     };
 
     window.addEventListener(landlordListingsUpdatedEvent, handleListingsUpdated);
+    window.addEventListener("pgfinder:reviews-updated", handleReviewsUpdated);
+    window.addEventListener(savedPgsUpdatedEvent, handleSavedPgsUpdated);
     window.addEventListener("storage", handleStorage);
+    window.addEventListener("focus", handleReviewsUpdated);
 
     return () => {
       window.removeEventListener(landlordListingsUpdatedEvent, handleListingsUpdated);
+      window.removeEventListener("pgfinder:reviews-updated", handleReviewsUpdated);
+      window.removeEventListener(savedPgsUpdatedEvent, handleSavedPgsUpdated);
       window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleReviewsUpdated);
     };
   }, []);
 
@@ -410,7 +447,7 @@ const Browse = () => {
       ? Math.min(...filteredPgs.map((pg) => Number(pg.rent) || 0))
       : 0;
     const highestRated = filteredPgs.length
-      ? Math.max(...filteredPgs.map((pg) => Number(pg.rating) || 0))
+      ? Math.max(...filteredPgs.map((pg) => Number(getListingReviewSummary(pg).averageRating || 0)))
       : 0;
     const totalRooms = filteredPgs.reduce(
       (sum, pg) => sum + (Number(pg.availableRooms) || 0),
@@ -423,7 +460,7 @@ const Browse = () => {
       { label: "Top rating", value: filteredPgs.length ? `${highestRated.toFixed(1)} / 5` : "N/A" },
       { label: "Open rooms", value: `${totalRooms}` },
     ];
-  }, [filteredPgs]);
+  }, [filteredPgs, reviewRefreshKey]);
 
   const clearFilters = () => {
     setSearchQuery("");
@@ -456,7 +493,7 @@ const Browse = () => {
                   <p className="text-[11px] uppercase tracking-[0.22em] text-indigo-200">{stat.label}</p>
                   <p className="mt-1 text-lg font-semibold text-white">{stat.value}</p>
                 </div>
-              ))}
+                      ))}
             </div>
           </div>
         </div>
@@ -576,27 +613,35 @@ const Browse = () => {
           </div>
 
           <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {filteredPgs.map((pg) => (
+            {filteredPgs.map((pg) => {
+              const reviewSummary = getListingReviewSummary(pg);
+              const isSaved = savedPgIds.includes(String(pg._id));
+
+              return (
               <article
                 key={pg._id}
                 className="overflow-hidden rounded-[1.5rem] border border-slate-100 bg-white shadow-md shadow-slate-100 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-200"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => openDetails(pg)}
+                  className="aspect-[4/3] w-full overflow-hidden bg-slate-100 text-left"
+                >
                   <img
                     src={getListingImage(pg)}
                     alt={pg.name}
                     className="h-full w-full object-cover transition duration-500 hover:scale-105"
                   />
-                </div>
+                </button>
 
                 <div className="p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-lg font-semibold text-slate-900">{pg.name}</h3>
+                      <button type="button" onClick={() => openDetails(pg)} className="text-left text-lg font-semibold text-slate-900 transition hover:text-indigo-700">{pg.name}</button>
                       <p className="mt-1 text-sm text-slate-500">{pg.location}</p>
                     </div>
                     <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-700">
-                      {Number(pg.rating || 0).toFixed(1)} / 5
+                      {Number(reviewSummary.averageRating || 0).toFixed(1)} / 5
                     </span>
                   </div>
 
@@ -608,7 +653,7 @@ const Browse = () => {
                       </p>
                       <p>
                         <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Rating</span>
-                        <span className="mt-1 block font-semibold text-slate-900">{Number(pg.rating || 0).toFixed(1)} / 5</span>
+                        <span className="mt-1 block font-semibold text-slate-900">{Number(reviewSummary.averageRating || 0).toFixed(1)} / 5</span>
                       </p>
                     </div>
                     <p className="mt-4 leading-6 text-slate-600">{getListingDescription(pg)}</p>
@@ -660,16 +705,33 @@ const Browse = () => {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => navigate("/user/booking", { state: { selectedPG: pg } })}
-                    className="mt-5 w-full rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600"
-                  >
-                    Book Now
-                  </button>
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openDetails(pg)}
+                      className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                    >
+                      View Details
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSavedPg(pg)}
+                      className={`rounded-2xl px-4 py-3 text-sm font-semibold transition ${isSaved ? "bg-rose-50 text-rose-700 hover:bg-rose-100" : "border border-slate-200 text-slate-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"}`}
+                    >
+                      {isSaved ? "Saved" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/user/booking", { state: { selectedPG: pg, bookingRequestId: Date.now() } })}
+                      className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600"
+                    >
+                      Book Now
+                    </button>
+                  </div>
                 </div>
               </article>
-            ))}
+            );
+          })}
           </div>
 
           {filteredPgs.length === 0 && (
@@ -687,6 +749,12 @@ const Browse = () => {
 };
 
 export default Browse;
+
+
+
+
+
+
 
 
 

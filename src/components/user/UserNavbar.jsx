@@ -1,49 +1,41 @@
-import React from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+﻿import React from "react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { clearSessionStorage } from "../admin/landlordData";
+
+const navLinkClassName = ({ isActive }) =>
+  `rounded-2xl px-4 py-2 text-sm font-semibold transition ${isActive ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`;
 
 export const UserNavbar = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-gray-50 font-sans">
-      <header className="flex justify-between items-center px-12 py-5 bg-white shadow-sm rounded-b-2xl">
-        <h1
-          className="cursor-pointer text-2xl font-bold"
-          onClick={() => navigate("/user")}
-        >
-          PG <span className="text-indigo-600">Finder</span>
-        </h1>
-
-        <nav className="flex items-center gap-10 text-gray-700 font-medium">
-          <span
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <button
+            type="button"
+            className="text-left text-2xl font-bold text-slate-900"
             onClick={() => navigate("/user/browse")}
-            className="cursor-pointer hover:text-indigo-500"
           >
-            Browse
-          </span>
-          <span
-            onClick={() => navigate("/user/pgname")}
-            className="cursor-pointer hover:text-indigo-500"
-          >
-            PG Name
-          </span>
-          <span
-            onClick={() => navigate("/user/booking")}
-            className="cursor-pointer hover:text-indigo-500"
-          >
-            Booking
-          </span>
-        </nav>
+            PG <span className="text-indigo-600">Finder</span>
+          </button>
 
-        <button
-          onClick={() => {
-            localStorage.clear();
-            navigate("/", { replace: true });
-          }}
-          className="px-5 py-2 rounded-lg bg-gray-100 text-indigo-600 font-semibold"
-        >
-          Logout
-        </button>
+          <nav className="flex flex-wrap items-center gap-2">
+            <NavLink to="/user/browse" end className={navLinkClassName}>Browse PG</NavLink>
+            <NavLink to="/user/booking" className={navLinkClassName}>My Bookings</NavLink>
+            <NavLink to="/user/profile" className={navLinkClassName}>Profile</NavLink>
+            <button
+              type="button"
+              onClick={() => {
+                clearSessionStorage();
+                navigate("/", { replace: true });
+              }}
+              className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+            >
+              Logout
+            </button>
+          </nav>
+        </div>
       </header>
 
       <Outlet />
