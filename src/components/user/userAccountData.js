@@ -1,6 +1,7 @@
 ﻿import { getLocalBookings, getStoredUserRole, normalizeListing, readStorage, writeStorage } from "../admin/landlordData";
 
 const userProfileStorageKey = "pgfinder.userProfile";
+const userDirectoryStorageKey = "pgfinder.userDirectory";
 const savedPgsStorageKey = "pgfinder.user.savedPgs";
 export const savedPgsUpdatedEvent = "pgfinder:saved-pgs-updated";
 
@@ -19,6 +20,92 @@ export const toDisplayNameFromEmail = (email) => {
 };
 
 export const getStoredUserProfile = () => readStorage(userProfileStorageKey, null);
+
+const normalizeString = (value) => String(value || "").trim();
+
+const normalizeDirectoryKey = (value) => normalizeString(value).toLowerCase();
+
+const getPrimaryPhoneValue = (...values) =>
+  values
+    .map((value) => normalizeString(value))
+    .find(Boolean) || "";
+
+export const getUserDirectory = () => {
+  const directory = readStorage(userDirectoryStorageKey, {});
+  return directory && typeof directory === "object" ? directory : {};
+};
+
+export const findUserDirectoryEntry = ({ userId, email } = {}) => {
+  const directory = getUserDirectory();
+  const normalizedEmail = normalizeDirectoryKey(email);
+
+  if (userId && directory[userId]) {
+    return { key: userId, value: directory[userId] };
+  }
+
+  if (normalizedEmail && directory[normalizedEmail]) {
+    return { key: normalizedEmail, value: directory[normalizedEmail] };
+  }
+
+  const matchedEntry = Object.entries(directory).find(([, value]) => {
+    const entryEmail = value?.userEmail || value?.email || "";
+    return normalizedEmail && normalizeDirectoryKey(entryEmail) === normalizedEmail;
+  });
+
+  if (!matchedEntry) {
+    return { key: "", value: null };
+  }
+
+  const [key, value] = matchedEntry;
+  return { key, value };
+};
+
+export const saveUserDirectoryEntry = ({
+  userId,
+  email,
+  fullName,
+  phone,
+  city,
+  role,
+  joinedAt,
+  lastActiveAt,
+  status,
+} = {}) => {
+  const directory = getUserDirectory();
+  const normalizedEmail = normalizeDirectoryKey(email);
+  const existingEntry = findUserDirectoryEntry({ userId, email });
+  const existingValue = existingEntry.value || {};
+  const canonicalKey = userId || normalizedEmail;
+
+  if (!canonicalKey) {
+    return null;
+  }
+
+  const resolvedRole = normalizeString(role) || existingValue.role || "user";
+  const nextValue = {
+    ...existingValue,
+    userName: normalizeString(fullName) || existingValue.userName || toDisplayNameFromEmail(email),
+    userEmail: normalizeString(email) || existingValue.userEmail || "N/A",
+    phone: getPrimaryPhoneValue(phone, existingValue.phone),
+    city: normalizeString(city) || existingValue.city || "",
+    role: resolvedRole,
+    joinedAt: normalizeString(joinedAt) || existingValue.joinedAt || new Date().toISOString(),
+    lastActiveAt: normalizeString(lastActiveAt) || new Date().toISOString(),
+    status: normalizeString(status) || existingValue.status || (resolvedRole === "owner" ? "Approved" : "Active"),
+  };
+
+  const nextDirectory = { ...directory };
+
+  if (existingEntry.key && existingEntry.key !== canonicalKey) {
+    delete nextDirectory[existingEntry.key];
+  }
+
+  nextDirectory[canonicalKey] = nextValue;
+  writeStorage(userDirectoryStorageKey, nextDirectory);
+  return nextValue;
+};
+
+export const getUserPhoneValue = (...values) => getPrimaryPhoneValue(...values);
 
 export const ensureStoredUserProfile = (seed = {}) => {
   const existing = getStoredUserProfile() || {};
@@ -46,6 +133,8 @@ export const ensureStoredUserProfile = (seed = {}) => {
     nextProfile.joinedAt = new Date().toISOString();
   }
 
+  nextProfile.phone = normalizeString(nextProfile.phone);
+
   writeStorage(userProfileStorageKey, nextProfile);
   return nextProfile;
 };
@@ -60,6 +149,8 @@ export const saveStoredUserProfile = (updates = {}) => {
   if (!String(nextProfile.fullName || "").trim()) {
     nextProfile.fullName = toDisplayNameFromEmail(nextProfile.email);
   }
+
+  nextProfile.phone = normalizeString(nextProfile.phone);
 
   writeStorage(userProfileStorageKey, nextProfile);
   return nextProfile;

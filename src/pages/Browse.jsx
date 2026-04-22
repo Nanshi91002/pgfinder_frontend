@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
@@ -324,6 +324,24 @@ const mergeListings = (...groups) => {
 const getLiveListings = (listings) =>
   listings.filter((listing) => String(listing.status || "Active").toLowerCase() === "active");
 
+const toInputDate = (value) => {
+  if (!value) {
+    return "";
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+    return String(value);
+  }
+
+  const parsedDate = new Date(value);
+  return Number.isNaN(parsedDate.getTime()) ? "" : parsedDate.toISOString().split("T")[0];
+};
+
+const getOffsetInputDate = (days = 0) => {
+  const nextDate = new Date();
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate.toISOString().split("T")[0];
+};
 const Browse = () => {
   const navigate = useNavigate();
   const [pgs, setPgs] = useState(() => mergeListings(getLiveListings(getLandlordListings()), fallbackPgs));
@@ -336,7 +354,31 @@ const Browse = () => {
   const [budget, setBudget] = useState("");
   const [showDetails, setShowDetails] = useState(false);
   const [savedPgIds, setSavedPgIds] = useState(() => getSavedPgs().map((item) => String(item._id)));
+  const [bookingDates, setBookingDates] = useState({});
 
+  const updateBookingDate = (pgId, field, value) => {
+    setBookingDates((current) => {
+      const key = String(pgId);
+      const existing = current[key] || {
+        checkIn: getOffsetInputDate(0),
+        checkOut: getOffsetInputDate(1),
+      };
+      const next = { ...existing, [field]: value };
+
+      if (field === "checkIn" && next.checkOut && next.checkOut < value) {
+        next.checkOut = value;
+      }
+
+      if (field === "checkOut" && next.checkIn && value && value < next.checkIn) {
+        next.checkOut = next.checkIn;
+      }
+
+      return {
+        ...current,
+        [key]: next,
+      };
+    });
+  };
   const openDetails = (pg) => {
     saveSelectedUserPg(pg);
     navigate(`/user/pg/${encodeURIComponent(String(pg._id))}`, { state: { selectedPG: pg } });
@@ -416,8 +458,7 @@ const Browse = () => {
         q === "" ||
         (pg.name && pg.name.toLowerCase().includes(q)) ||
         (pg.location && pg.location.toLowerCase().includes(q)) ||
-        (pg.address && pg.address.toLowerCase().includes(q)) ||
-        (pg.contactNumber && pg.contactNumber.toLowerCase().includes(q));
+        (pg.address && pg.address.toLowerCase().includes(q));
 
       const loc = locationFilter.trim().toLowerCase();
       const matchesLocation =
@@ -503,7 +544,7 @@ const Browse = () => {
             <div>
               <h2 className="text-xl font-bold text-slate-900">Choose your next PG</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Filter by city, rent, facilities, or landlord contact to get to the right option faster.
+                Filter by city, rent, and facilities to get to the right option faster.
               </p>
             </div>
 
@@ -528,7 +569,7 @@ const Browse = () => {
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <input
               className={inputClassName}
-              placeholder="Search by name, location, address, or contact"
+              placeholder="Search by name, location, or address"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -616,7 +657,11 @@ const Browse = () => {
             {filteredPgs.map((pg) => {
               const reviewSummary = getListingReviewSummary(pg);
               const isSaved = savedPgIds.includes(String(pg._id));
-
+              const bookingDatesForPg = bookingDates[String(pg._id)] || {
+                checkIn: getOffsetInputDate(0),
+                checkOut: getOffsetInputDate(1),
+              };
+              const minCheckoutDate = bookingDatesForPg.checkIn || getOffsetInputDate(0);
               return (
               <article
                 key={pg._id}
@@ -691,17 +736,35 @@ const Browse = () => {
                   </div>
 
                   <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <p>
-                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Landlord contact</span>
-                        <span className="mt-1 block font-semibold text-slate-900">{pg.contactNumber || "Not available"}</span>
-                      </p>
-                      <p>
-                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Availability status</span>
-                        <span className="mt-1 block font-semibold text-slate-900">
-                          {Number(pg.availableRooms || 0) > 0 ? `${pg.availableRooms} room${Number(pg.availableRooms) === 1 ? "" : "s"} open` : "Currently full"}
-                        </span>
-                      </p>
+                    <p>
+                      <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Availability status</span>
+                      <span className="mt-1 block font-semibold text-slate-900">
+                        {Number(pg.availableRooms || 0) > 0 ? `${pg.availableRooms} room${Number(pg.availableRooms) === 1 ? "" : "s"} open` : "Currently full"}
+                      </span>
+                    </p>
+
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Check in</span>
+                        <input
+                          type="date"
+                          value={toInputDate(bookingDatesForPg.checkIn)}
+                          min={getOffsetInputDate(0)}
+                          onChange={(event) => updateBookingDate(pg._id, "checkIn", event.target.value)}
+                          className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Check out</span>
+                        <input
+                          type="date"
+                          value={toInputDate(bookingDatesForPg.checkOut)}
+                          min={minCheckoutDate}
+                          onChange={(event) => updateBookingDate(pg._id, "checkOut", event.target.value)}
+                          className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                        />
+                      </label>
                     </div>
                   </div>
 
@@ -722,7 +785,14 @@ const Browse = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate("/user/booking", { state: { selectedPG: pg, bookingRequestId: Date.now() } })}
+                      onClick={() => navigate("/user/booking", {
+                        state: {
+                          selectedPG: pg,
+                          bookingRequestId: Date.now(),
+                          checkInDate: toInputDate(bookingDatesForPg.checkIn),
+                          checkOutDate: toInputDate(bookingDatesForPg.checkOut),
+                        },
+                      })}
                       className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600"
                     >
                       Book Now
@@ -749,6 +819,11 @@ const Browse = () => {
 };
 
 export default Browse;
+
+
+
+
+
 
 
 

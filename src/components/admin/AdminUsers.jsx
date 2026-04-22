@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import { formatDate, getLocalBookings, getReviews } from "./landlordData";
-import { getAdminUsers, platformMembersUpdatedEvent, removePlatformMember, setPlatformMemberStatus } from "./adminPlatformData";
+import { fetchAdminUsers, getAdminUsers, platformMembersUpdatedEvent, removePlatformMember, setPlatformMemberStatus } from "./adminPlatformData";
 
 const badgeClass = {
   Active: "bg-emerald-50 text-emerald-700",
@@ -11,7 +11,7 @@ const AdminUsers = () => {
   const [users, setUsers] = useState(() => getAdminUsers());
 
   useEffect(() => {
-    const sync = () => setUsers(getAdminUsers());
+    const sync = async () => setUsers(await fetchAdminUsers());
     sync();
     window.addEventListener(platformMembersUpdatedEvent, sync);
     window.addEventListener("focus", sync);
@@ -64,6 +64,7 @@ const AdminUsers = () => {
               <p><span className="font-semibold text-slate-900">Last active:</span> {formatDate(user.lastActiveAt)}</p>
               <p><span className="font-semibold text-slate-900">Bookings:</span> {user.bookingCount}</p>
               <p><span className="font-semibold text-slate-900">Reviews:</span> {user.reviewCount}</p>
+              <p className="sm:col-span-2"><span className="font-semibold text-slate-900">Contact no:</span> {user.phone || "Not added"}</p>
             </div>
             <div className="mt-5 flex flex-wrap gap-3">
               <button type="button" onClick={() => setPlatformMemberStatus(user.id, { status: user.status === "Blocked" ? "Active" : "Blocked" })} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${user.status === "Blocked" ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"}`}>

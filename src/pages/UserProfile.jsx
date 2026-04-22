@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
@@ -11,24 +11,96 @@ import {
 } from "../components/admin/landlordData";
 import {
   ensureStoredUserProfile,
+  findUserDirectoryEntry,
   getSavedPgs,
+  getUserPhoneValue,
   removeSavedPg,
   saveStoredUserProfile,
+  saveUserDirectoryEntry,
   savedPgsUpdatedEvent,
+  toDisplayNameFromEmail,
 } from "../components/user/userAccountData";
 import { saveSelectedUserPg } from "../components/user/userPgDetailsData";
 
 const inputClassName =
   "w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
 
+const getUserPayload = (response) => response?.data?.data || response?.data?.user || response?.data || {};
+
+const getMeaningfulValue = (...values) =>
+  values
+    .map((value) => String(value || "").trim())
+    .find((value) => value && value.toLowerCase() !== "n/a") || "";
+
+const getUserCity = (user = {}) =>
+  getMeaningfulValue(
+    user.city,
+    user.location,
+    user.address?.city,
+    user.profile?.city,
+    user.userProfile?.city,
+    user.currentAddress?.city,
+    user.addressInfo?.city
+  );
+
+const fetchUserDetails = async (userId, email) => {
+  if (!userId && !email) {
+    return {};
+  }
+
+  if (userId) {
+    try {
+      const response = await axios.get(`/user/user/${userId}`);
+      return getUserPayload(response);
+    } catch {
+      // Fall back to the collection lookup below.
+    }
+  }
+
+  try {
+    const response = await axios.get("/user/user/");
+    const users = Array.isArray(response.data?.data)
+      ? response.data.data
+      : Array.isArray(response.data)
+        ? response.data
+        : [];
+
+    return users.find((item) => item?._id === userId || item?.id === userId || item?.email === email) || {};
+  } catch {
+    return {};
+  }
+};
+
+const getResolvedProfile = () => {
+  const currentUserId = localStorage.getItem("userId");
+  const storedProfile = ensureStoredUserProfile();
+  const directoryEntry = findUserDirectoryEntry({
+    userId: currentUserId,
+    email: storedProfile.email,
+  }).value || {};
+
+  return saveStoredUserProfile({
+    fullName: storedProfile.fullName || directoryEntry.userName || toDisplayNameFromEmail(storedProfile.email || directoryEntry.userEmail),
+    email: storedProfile.email || directoryEntry.userEmail || "",
+    phone: getUserPhoneValue(storedProfile.phone, directoryEntry.phone),
+    city: getMeaningfulValue(storedProfile.city, directoryEntry.city),
+    role: storedProfile.role || directoryEntry.role || "user",
+    joinedAt: storedProfile.joinedAt || directoryEntry.joinedAt,
+    photo: storedProfile.photo || "",
+  });
+};
+
 const UserProfile = () => {
   const navigate = useNavigate();
-  const [profile, setProfile] = useState(() => ensureStoredUserProfile());
-  const [form, setForm] = useState(() => ({
-    fullName: ensureStoredUserProfile().fullName || "",
-    phone: ensureStoredUserProfile().phone || "",
-    city: ensureStoredUserProfile().city || "",
-  }));
+  const [profile, setProfile] = useState(() => getResolvedProfile());
+  const [form, setForm] = useState(() => {
+    const resolvedProfile = getResolvedProfile();
+    return {
+      fullName: resolvedProfile.fullName || "",
+      phone: resolvedProfile.phone || "",
+      email: resolvedProfile.email || "",
+    };
+  });
   const [saveMessage, setSaveMessage] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
   const [passwordError, setPasswordError] = useState("");
@@ -37,18 +109,86 @@ const UserProfile = () => {
   const [bookings, setBookings] = useState([]);
 
   const syncProfile = () => {
-    const nextProfile = ensureStoredUserProfile();
+    const nextProfile = getResolvedProfile();
     setProfile(nextProfile);
     setForm({
       fullName: nextProfile.fullName || "",
       phone: nextProfile.phone || "",
-      city: nextProfile.city || "",
+      email: nextProfile.email || "",
     });
   };
 
   useEffect(() => {
     syncProfile();
     setSavedPgs(getSavedPgs());
+
+    const hydrateProfileFromApi = async () => {
+      const currentUserId = localStorage.getItem("userId");
+      const storedProfile = getResolvedProfile();
+      const directoryEntry = findUserDirectoryEntry({
+        userId: currentUserId,
+        email: storedProfile.email,
+      }).value || {};
+      const apiUser = await fetchUserDetails(currentUserId, storedProfile.email);
+
+      if (!apiUser || Object.keys(apiUser).length === 0) {
+        const fallbackProfile = saveStoredUserProfile({
+          email: storedProfile.email || directoryEntry.userEmail || "",
+          phone: getUserPhoneValue(storedProfile.phone, directoryEntry.phone),
+        });
+        setProfile(fallbackProfile);
+        setForm({
+          fullName: fallbackProfile.fullName || "",
+          phone: fallbackProfile.phone || "",
+          email: fallbackProfile.email || "",
+        });
+        return;
+      }
+
+      const nextProfile = saveStoredUserProfile({
+        fullName:
+          `${apiUser.firstName || ""} ${apiUser.lastName || ""}`.trim() ||
+          apiUser.name ||
+          apiUser.fullName ||
+          storedProfile.fullName ||
+          directoryEntry.userName ||
+          toDisplayNameFromEmail(storedProfile.email || apiUser.email || directoryEntry.userEmail),
+        email: storedProfile.email || directoryEntry.userEmail || apiUser.email || "",
+        phone: getUserPhoneValue(
+          apiUser.phone,
+          apiUser.mobile,
+          apiUser.contact,
+          apiUser.contactNumber,
+          apiUser.phoneNumber,
+          apiUser.mobileNumber,
+          storedProfile.phone,
+          directoryEntry.phone
+        ),
+        city: getMeaningfulValue(getUserCity(apiUser), storedProfile.city, directoryEntry.city),
+        role: apiUser.role || storedProfile.role || directoryEntry.role || "user",
+        joinedAt: apiUser.createdAt || apiUser.joinedAt || storedProfile.joinedAt || directoryEntry.joinedAt,
+        photo: storedProfile.photo || "",
+      });
+
+      saveUserDirectoryEntry({
+        userId: currentUserId,
+        email: nextProfile.email,
+        fullName: nextProfile.fullName,
+        phone: nextProfile.phone,
+        city: nextProfile.city,
+        role: nextProfile.role,
+        joinedAt: nextProfile.joinedAt,
+        lastActiveAt: new Date().toISOString(),
+        status: nextProfile.role === "owner" ? "Approved" : "Active",
+      });
+
+      setProfile(nextProfile);
+      setForm({
+        fullName: nextProfile.fullName || "",
+        phone: nextProfile.phone || "",
+        email: nextProfile.email || "",
+      });
+    };
 
     const handleStorage = (event) => {
       if (event.key === "pgfinder.userProfile") {
@@ -67,6 +207,8 @@ const UserProfile = () => {
     window.addEventListener("storage", handleStorage);
     window.addEventListener("focus", syncProfile);
     window.addEventListener(savedPgsUpdatedEvent, handleSavedPgsUpdated);
+
+    hydrateProfileFromApi();
 
     return () => {
       window.removeEventListener("storage", handleStorage);
@@ -121,11 +263,29 @@ const UserProfile = () => {
       phone: form.phone.trim(),
       city: form.city.trim(),
       role: profile.role || "user",
-      email: profile.email || "",
+      email: form.email.trim(),
       joinedAt: profile.joinedAt,
       photo: profile.photo || "",
     });
+
+    saveUserDirectoryEntry({
+      userId: localStorage.getItem("userId"),
+      email: nextProfile.email,
+      fullName: nextProfile.fullName,
+      phone: nextProfile.phone,
+      city: nextProfile.city,
+      role: nextProfile.role,
+      joinedAt: nextProfile.joinedAt,
+      lastActiveAt: new Date().toISOString(),
+      status: nextProfile.role === "owner" ? "Approved" : "Active",
+    });
+
     setProfile(nextProfile);
+    setForm({
+      fullName: nextProfile.fullName || "",
+      phone: nextProfile.phone || "",
+      email: nextProfile.email || "",
+    });
     setSaveMessage("Profile updated successfully.");
     setTimeout(() => setSaveMessage(""), 2500);
   };
@@ -246,17 +406,17 @@ const UserProfile = () => {
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-5">
                   <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Phone number</p>
-                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.phone || "9876543210"}</p>
-                </div>
-                <div className="rounded-3xl bg-slate-50 p-5">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">City</p>
-                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.city || "Ahmedabad"}</p>
+                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.phone || "Not added"}</p>
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-5">
                   <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Role</p>
                   <p className="mt-2 text-lg font-semibold capitalize text-slate-900">{profile.role || "user"}</p>
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-5">
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">City</p>
+                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.city || "Not added"}</p>
+                </div>
+                <div className="rounded-3xl bg-slate-50 p-5 sm:col-span-2">
                   <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Joined date</p>
                   <p className="mt-2 text-lg font-semibold text-slate-900">{formatDate(profile.joinedAt)}</p>
                 </div>
@@ -271,7 +431,7 @@ const UserProfile = () => {
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900">Edit profile</h2>
-                  <p className="mt-2 text-sm text-slate-600">Update your name, phone number, city, and profile photo.</p>
+                  <p className="mt-2 text-sm text-slate-600">Update your name, email, phone number, city, and profile photo.</p>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <label className="cursor-pointer rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700">
@@ -303,7 +463,7 @@ const UserProfile = () => {
                 </label>
                 <label className="block sm:col-span-2">
                   <span className="mb-2 block text-sm font-medium text-slate-700">Email</span>
-                  <input value={profile.email || ""} className={`${inputClassName} bg-slate-50`} disabled />
+                  <input value={form.email} onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))} className={inputClassName} placeholder="Enter email address" />
                 </label>
                 <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
                   <button type="submit" className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600">
@@ -420,11 +580,11 @@ const UserProfile = () => {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h3 className="text-base font-semibold text-slate-900">{booking.listing?.name || "PG booking"}</h3>
-                          <p className="mt-1 text-sm text-slate-500">{booking.listing?.location || "N/A"} • {formatDate(booking.bookingDate)}</p>
+                          <p className="mt-1 text-sm text-slate-500">{booking.listing?.location || "N/A"} - {formatDate(booking.bookingDate)}</p>
                         </div>
                         <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-slate-700">{booking.status}</span>
                       </div>
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2 text-sm text-slate-600">
+                      <div className="mt-4 grid gap-3 text-sm text-slate-600 sm:grid-cols-2">
                         <p><span className="font-semibold text-slate-900">Amount:</span> {formatCurrency(booking.amount)}</p>
                         <p><span className="font-semibold text-slate-900">Payment:</span> {booking.paymentMethod || "Not recorded"}</p>
                       </div>
@@ -445,11 +605,5 @@ const UserProfile = () => {
 };
 
 export default UserProfile;
-
-
-
-
-
-
 
 

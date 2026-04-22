@@ -1,8 +1,8 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link, useLocation } from "react-router-dom";
 import { bookingsUpdatedEvent, enrichBooking, formatCurrency, formatDate, getBookingStatusMap, getLandlordListings, getLocalBookings, getOverviewMetrics, getReviews, landlordListingsUpdatedEvent } from "./landlordData";
-import { getAdminAdmins, getAdminLandlords, getAdminListingsCatalog, getAdminUsers, platformMembersUpdatedEvent } from "./adminPlatformData";
+import { fetchPlatformMembers, getAdminListingsCatalog, platformMembersUpdatedEvent } from "./adminPlatformData";
 
 const reviewsUpdatedEvent = "pgfinder:reviews-updated";
 
@@ -16,10 +16,15 @@ const AdminDashboard = () => {
   const [members, setMembers] = useState({ users: [], landlords: [], admins: [] });
 
   useEffect(() => {
-    const syncLocal = () => {
+    const syncLocal = async () => {
       setListings(getLandlordListings());
       setReviewsState(getReviews());
-      setMembers({ users: getAdminUsers(), landlords: getAdminLandlords(), admins: getAdminAdmins() });
+      const platformMembers = await fetchPlatformMembers();
+      setMembers({
+        users: platformMembers.filter((member) => member.role === "user"),
+        landlords: platformMembers.filter((member) => member.role === "owner"),
+        admins: platformMembers.filter((member) => member.role === "admin"),
+      });
     };
 
     const loadBookings = async () => {
@@ -116,6 +121,7 @@ const AdminDashboard = () => {
     { label: "Manage Landlords", href: `${basePath}/landlords`, stat: `${members.landlords.length} landlords`, note: "Approve landlord accounts and block risky owners." },
     { label: "Manage Bookings", href: `${basePath}/booking`, stat: `${bookings.length} bookings`, note: "View bookings, cancel suspicious cases, and monitor status." },
     { label: "Reviews and Ratings", href: `${basePath}/reviews`, stat: `${reviews.length} reviews`, note: "View all reviews and delete inappropriate comments." },
+    { label: "Reports", href: `${basePath}/reports`, stat: `${bookings.length + reviews.length} records`, note: "Generate platform summary, booking, revenue, moderation, and member reports." },
     { label: "System Control", href: `${basePath}/control`, stat: `${members.admins.length} admins`, note: "Control roles, manage data, and monitor overall system." },
   ];
 
@@ -162,8 +168,12 @@ const AdminDashboard = () => {
             <div className="rounded-2xl bg-slate-50 p-4"><span className="font-semibold text-slate-900">Data watch:</span> {adminListings.length} listings, {bookings.length} bookings, and {reviews.length} reviews are tracked.</div>
             <div className="rounded-2xl bg-slate-50 p-4"><span className="font-semibold text-slate-900">Landlord approvals:</span> {pendingLandlords} accounts are waiting for approval.</div>
             <div className="rounded-2xl bg-slate-50 p-4"><span className="font-semibold text-slate-900">Account safety:</span> {blockedAccounts} blocked accounts across the platform.</div>
+            <div className="rounded-2xl bg-slate-50 p-4"><span className="font-semibold text-slate-900">Reports:</span> export booking, revenue, moderation, and account snapshots for sharing.</div>
           </div>
-          <Link to={`${basePath}/control`} className="mt-5 inline-flex rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800">Open system control</Link>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link to={`${basePath}/reports`} className="inline-flex rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Open reports</Link>
+            <Link to={`${basePath}/control`} className="inline-flex rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800">Open system control</Link>
+          </div>
         </div>
       </section>
     </div>
@@ -171,4 +181,8 @@ const AdminDashboard = () => {
 };
 
 export default AdminDashboard;
+
+
+
+
 

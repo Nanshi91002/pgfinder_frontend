@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import { formatDate, getLocalBookings, getReviews } from "./landlordData";
-import { getAdminAdmins, getAdminLandlords, getAdminListingsCatalog, getAdminUsers, getPlatformMembers, platformMembersUpdatedEvent, setPlatformMemberRole, setPlatformMemberStatus } from "./adminPlatformData";
+import { fetchPlatformMembers, getAdminListingsCatalog, getPlatformMembers, platformMembersUpdatedEvent, setPlatformMemberRole, setPlatformMemberStatus } from "./adminPlatformData";
 
 const roleOptions = [
   { value: "user", label: "User" },
@@ -12,7 +12,7 @@ const AdminControl = () => {
   const [members, setMembers] = useState(() => getPlatformMembers());
 
   useEffect(() => {
-    const sync = () => setMembers(getPlatformMembers());
+    const sync = async () => setMembers(await fetchPlatformMembers());
     sync();
     window.addEventListener(platformMembersUpdatedEvent, sync);
     window.addEventListener("focus", sync);
@@ -22,9 +22,9 @@ const AdminControl = () => {
     };
   }, []);
 
-  const users = getAdminUsers();
-  const landlords = getAdminLandlords();
-  const admins = getAdminAdmins();
+  const users = useMemo(() => members.filter((member) => member.role === "user"), [members]);
+  const landlords = useMemo(() => members.filter((member) => member.role === "owner"), [members]);
+  const admins = useMemo(() => members.filter((member) => member.role === "admin"), [members]);
   const listings = getAdminListingsCatalog();
   const bookings = getLocalBookings();
   const reviews = getReviews();
@@ -109,3 +109,5 @@ const AdminControl = () => {
 };
 
 export default AdminControl;
+
+

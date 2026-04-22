@@ -35,6 +35,24 @@ const toDisplayNameFromEmail = (email) => {
     .join(" ") || "User";
 };
 
+const toInputDate = (value) => {
+  if (!value) {
+    return "";
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+    return String(value);
+  }
+
+  const parsedDate = new Date(value);
+  return Number.isNaN(parsedDate.getTime()) ? "" : parsedDate.toISOString().split("T")[0];
+};
+
+const getOffsetInputDate = (days = 0) => {
+  const nextDate = new Date();
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate.toISOString().split("T")[0];
+};
 const MyBookings = () => {
   const [bookings, setBookings] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -46,6 +64,8 @@ const MyBookings = () => {
   const location = useLocation();
   const selectedPG = location.state?.selectedPG;
   const bookingRequestId = location.state?.bookingRequestId;
+  const [checkInDate, setCheckInDate] = useState(() => toInputDate(location.state?.checkInDate) || getOffsetInputDate(0));
+  const [checkOutDate, setCheckOutDate] = useState(() => toInputDate(location.state?.checkOutDate) || getOffsetInputDate(1));
   const [activeBookingId, setActiveBookingId] = useState(null);
 
   const selectedListing = useMemo(() => {
@@ -109,6 +129,7 @@ const MyBookings = () => {
     return {
       userName: storedUser?.fullName || toDisplayNameFromEmail(storedUser?.email),
       userEmail: storedUser?.email || "N/A",
+      phone: storedUser?.phone || "",
     };
   };
 
@@ -120,13 +141,16 @@ const MyBookings = () => {
     try {
       const saved = localStorage.getItem(localUserDirectoryStorageKey);
       const userDirectory = saved ? JSON.parse(saved) : {};
+      const existingEntry = (userDirectory && typeof userDirectory === "object" ? userDirectory[userId] : null) || {};
       localStorage.setItem(
         localUserDirectoryStorageKey,
         JSON.stringify({
           ...(userDirectory && typeof userDirectory === "object" ? userDirectory : {}),
           [userId]: {
+            ...existingEntry,
             userName: guest.userName || toDisplayNameFromEmail(guest.userEmail),
             userEmail: guest.userEmail || "N/A",
+            phone: guest.phone || existingEntry.phone || "",
           },
         })
       );
@@ -134,7 +158,6 @@ const MyBookings = () => {
       console.warn("Could not save user directory", err);
     }
   };
-
   const hydrateCurrentUserBookings = (currentUserId) => {
     if (!currentUserId) {
       return;
@@ -263,6 +286,8 @@ const MyBookings = () => {
         bookingRequestId: bookingRequestId || nextId,
         pg_id: selectedListing,
         booking_date: existingIndex >= 0 ? currentBookings[existingIndex].booking_date : new Date().toISOString(),
+        checkInDate,
+        checkOutDate,
         status: "Confirmed",
         userId: localStorage.getItem("userId"),
         userName: guest.userName,
@@ -327,6 +352,16 @@ const MyBookings = () => {
 
   const openRazorpayCheckout = async () => {
     if (!selectedListing || paymentLoading) {
+      return;
+    }
+
+    if (!checkInDate || !checkOutDate) {
+      toast.error("Select check-in and check-out dates to continue.");
+      return;
+    }
+
+    if (checkOutDate < checkInDate) {
+      toast.error("Check-out date must be on or after check-in.");
       return;
     }
 
@@ -515,6 +550,8 @@ const MyBookings = () => {
       bookingRequestId,
       pg_id: selectedListing,
       booking_date: new Date().toISOString(),
+      checkInDate,
+      checkOutDate,
       status: "Pending",
       userId,
       userName: guest.userName,
@@ -608,8 +645,37 @@ const MyBookings = () => {
                     <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
                       <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Location</span><span className="mt-1 block font-semibold text-slate-900">{selectedListing.location || "N/A"}</span></p>
                       <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Facilities</span><span className="mt-1 block font-semibold text-slate-900">{selectedListing.facilities || "N/A"}</span></p>
-                      <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Landlord contact</span><span className="mt-1 block font-semibold text-slate-900">{selectedListing.contactNumber || "Not available"}</span></p>
                       <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Monthly rent</span><span className="mt-1 block font-semibold text-indigo-700">{formatCurrency(selectedListing.rent)}</span></p>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+                      <label className="block">
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Check in</span>
+                        <input
+                          type="date"
+                          value={checkInDate}
+                          min={getOffsetInputDate(0)}
+                          onChange={(event) => {
+                            const nextValue = event.target.value;
+                            setCheckInDate(nextValue);
+                            if (checkOutDate && checkOutDate < nextValue) {
+                              setCheckOutDate(nextValue);
+                            }
+                          }}
+                          className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Check out</span>
+                        <input
+                          type="date"
+                          value={checkOutDate}
+                          min={checkInDate || getOffsetInputDate(0)}
+                          onChange={(event) => setCheckOutDate(event.target.value)}
+                          className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                        />
+                      </label>
                     </div>
 
                     <label className="mt-5 block">
@@ -655,7 +721,7 @@ const MyBookings = () => {
                   Payment method: {paymentOptions.find((item) => item.value === paymentMethod)?.label}
                 </p>
                 <p className="mt-1 text-sm text-emerald-800">
-                  Landlord contact: {selectedListing.contactNumber || "Not available"}
+                  Stay: {formatDate(checkInDate)} to {formatDate(checkOutDate)}
                 </p>
                 <button type="button" onClick={() => navigate("/user/browse")} className="mt-5 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600">
                   Continue Browsing
@@ -669,6 +735,8 @@ const MyBookings = () => {
                   const pg = booking.listing || (booking.pg_id && typeof booking.pg_id !== "string" ? booking.pg_id : null);
                   const submittedReview = reviews.find((review) => review.bookingId === booking._id);
                   const reviewForm = reviewForms[booking._id] || { rating: "5", comment: "" };
+                  const bookingCheckIn = booking.checkInDate || booking.checkIn || booking.check_in;
+                  const bookingCheckOut = booking.checkOutDate || booking.checkOut || booking.check_out;
 
                   return (
                     <article key={booking._id} className="overflow-hidden rounded-[1.75rem] border border-slate-100 bg-white shadow-lg shadow-slate-100 transition hover:-translate-y-1 hover:shadow-2xl hover:shadow-slate-200">
@@ -690,11 +758,12 @@ const MyBookings = () => {
                           <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Room type</span><span className="mt-1 block font-semibold text-slate-900">{pg?.roomType || "N/A"}</span></p>
                           <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Occupancy</span><span className="mt-1 block font-semibold text-slate-900">{pg?.occupancy || "N/A"}</span></p>
                           <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Available rooms</span><span className="mt-1 block font-semibold text-slate-900">{pg?.availableRooms ?? "N/A"}</span></p>
+                          <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Check in</span><span className="mt-1 block font-semibold text-slate-900">{formatDate(bookingCheckIn)}</span></p>
+                          <p><span className="block text-xs uppercase tracking-[0.2em] text-slate-400">Check out</span><span className="mt-1 block font-semibold text-slate-900">{formatDate(bookingCheckOut)}</span></p>
                         </div>
 
                         <p className="mt-4 text-sm leading-6 text-slate-600">{pg?.address || "Address not available"}</p>
                         <p className="mt-2 text-sm text-slate-600">Facilities: {pg?.facilities || "N/A"}</p>
-                        <p className="mt-2 text-sm text-slate-600">Landlord contact: {pg?.contactNumber || "Not available"}</p>
                         <p className="mt-2 text-sm text-slate-600">Rating: {Number(pg?.rating || 0) > 0 ? `${Number(pg.rating).toFixed(1)} / 5` : "N/A"}</p>
                         <p className="mt-4 text-lg font-bold text-indigo-700">{pg?.rent ? formatCurrency(pg.rent) : "INR -"}</p>
 
@@ -771,4 +840,11 @@ const MyBookings = () => {
 };
 
 export default MyBookings;
+
+
+
+
+
+
+
 

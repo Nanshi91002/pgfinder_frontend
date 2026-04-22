@@ -1,8 +1,14 @@
-﻿import React, { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { setStoredUserRole } from "./admin/landlordData";
-import { saveStoredUserProfile } from "./user/userAccountData";
+import {
+  findUserDirectoryEntry,
+  getStoredUserProfile,
+  getUserPhoneValue,
+  saveStoredUserProfile,
+  saveUserDirectoryEntry,
+} from "./user/userAccountData";
 
 const toDisplayNameFromEmail = (email) => {
   const normalized = String(email || "").trim();
@@ -16,6 +22,52 @@ const toDisplayNameFromEmail = (email) => {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ") || "User";
+};
+
+const getUserPayload = (response) => response?.data?.data || response?.data?.user || response?.data || {};
+
+const getMeaningfulValue = (...values) =>
+  values
+    .map((value) => String(value || "").trim())
+    .find((value) => value && value.toLowerCase() !== "n/a") || "";
+
+const getUserCity = (user = {}) =>
+  getMeaningfulValue(
+    user.city,
+    user.location,
+    user.address?.city,
+    user.profile?.city,
+    user.userProfile?.city,
+    user.currentAddress?.city,
+    user.addressInfo?.city
+  );
+
+const fetchUserDetails = async (userId, email) => {
+  if (!userId && !email) {
+    return {};
+  }
+
+  if (userId) {
+    try {
+      const response = await axios.get(`/user/user/${userId}`);
+      return getUserPayload(response);
+    } catch {
+      // Fall back to the collection lookup below.
+    }
+  }
+
+  try {
+    const response = await axios.get("/user/user/");
+    const users = Array.isArray(response.data?.data)
+      ? response.data.data
+      : Array.isArray(response.data)
+        ? response.data
+        : [];
+
+    return users.find((item) => item?._id === userId || item?.id === userId || item?.email === email) || {};
+  } catch {
+    return {};
+  }
 };
 
 const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
@@ -32,7 +84,11 @@ const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
       return "Log in to continue to your bookings and manage your stays.";
     }
 
-    if (redirectPath.startsWith("/landlord") || redirectPath.startsWith("/admin")) {
+    if (redirectPath.startsWith("/admin")) {
+      return "Log in to continue to your admin workspace and manage the PG Finder platform.";
+    }
+
+    if (redirectPath.startsWith("/landlord")) {
       return "Log in to continue to your landlord workspace and manage your properties.";
     }
 
@@ -51,35 +107,87 @@ const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
 
     try {
       const response = await axios.post("/user/login", { email, password });
-      const loggedInUser = response.data.user;
-      const role = loggedInUser?.role || localStorage.getItem("pgfinder.userRole") || "user";
+      const loggedInUser = response.data.user || {};
+      const currentUserId = loggedInUser?._id;
+      const existingProfile = getStoredUserProfile() || {};
+      const initialEmail = loggedInUser?.email || email;
+      const detailedUser = await fetchUserDetails(currentUserId, initialEmail);
+      const role = loggedInUser?.role || detailedUser?.role || localStorage.getItem("pgfinder.userRole") || "user";
       const targetPath = role === "admin"
         ? "/admin"
         : role === "owner"
           ? "/landlord"
           : redirectPath;
 
-      localStorage.setItem("userId", loggedInUser._id);
+      localStorage.setItem("userId", currentUserId);
       setStoredUserRole(role);
-      const profile = saveStoredUserProfile({
-        fullName: `${loggedInUser.firstName || ""} ${loggedInUser.lastName || ""}`.trim(),
-        email: loggedInUser.email || email,
-        phone: loggedInUser.phone || loggedInUser.mobile || "",
-        city: loggedInUser.city || "",
-        role,
-        joinedAt: loggedInUser.createdAt || new Date().toISOString(),
-      });
-      const userDirectory = JSON.parse(localStorage.getItem("pgfinder.userDirectory") || "{}");
-      localStorage.setItem(
-        "pgfinder.userDirectory",
-        JSON.stringify({
-          ...userDirectory,
-          [loggedInUser._id]: {
-            userName: profile.fullName || toDisplayNameFromEmail(profile.email),
-            userEmail: profile.email || "N/A",
-          },
-        })
+
+      const directoryEntry = findUserDirectoryEntry({
+        userId: currentUserId,
+        email: initialEmail,
+      }).value || {};
+      const resolvedEmail =
+        existingProfile.email ||
+        directoryEntry.userEmail ||
+        loggedInUser?.email ||
+        detailedUser?.email ||
+        email;
+      const resolvedFullName =
+        `${loggedInUser?.firstName || ""} ${loggedInUser?.lastName || ""}`.trim() ||
+        `${detailedUser?.firstName || ""} ${detailedUser?.lastName || ""}`.trim() ||
+        loggedInUser?.name ||
+        loggedInUser?.fullName ||
+        detailedUser?.name ||
+        detailedUser?.fullName ||
+        directoryEntry.userName ||
+        existingProfile.fullName ||
+        toDisplayNameFromEmail(resolvedEmail);
+      const resolvedPhone = getUserPhoneValue(
+        existingProfile.phone,
+        loggedInUser?.phone,
+        loggedInUser?.mobile,
+        loggedInUser?.contact,
+        loggedInUser?.contactNumber,
+        loggedInUser?.phoneNumber,
+        loggedInUser?.mobileNumber,
+        detailedUser?.phone,
+        detailedUser?.mobile,
+        detailedUser?.contact,
+        detailedUser?.contactNumber,
+        detailedUser?.phoneNumber,
+        detailedUser?.mobileNumber,
+        directoryEntry.phone
       );
+      const resolvedJoinedAt =
+        existingProfile.joinedAt ||
+        loggedInUser?.createdAt ||
+        loggedInUser?.joinedAt ||
+        detailedUser?.createdAt ||
+        detailedUser?.joinedAt ||
+        directoryEntry.joinedAt ||
+        new Date().toISOString();
+
+      const profile = saveStoredUserProfile({
+        fullName: resolvedFullName,
+        email: resolvedEmail,
+        phone: resolvedPhone,
+        city: getMeaningfulValue(existingProfile.city, getUserCity(loggedInUser), getUserCity(detailedUser), directoryEntry.city),
+        role,
+        joinedAt: resolvedJoinedAt,
+      });
+
+      saveUserDirectoryEntry({
+        userId: currentUserId,
+        email: profile.email,
+        fullName: profile.fullName,
+        phone: profile.phone,
+        city: profile.city,
+        role,
+        joinedAt: profile.joinedAt,
+        lastActiveAt: new Date().toISOString(),
+        status: role === "owner" ? "Approved" : "Active",
+      });
+
       onClose();
       navigate(targetPath, { replace: true });
     } catch (err) {
@@ -129,7 +237,7 @@ const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/10 p-4">
               <p className="text-sm font-semibold">After login</p>
-              <p className="mt-1 text-sm text-slate-200">Landlords go straight to the landlord panel. Users go back to the page they were opening.</p>
+              <p className="mt-1 text-sm text-slate-200">Admins go to the admin dashboard, landlords go to their panel, and users go back to the page they were opening.</p>
             </div>
           </div>
         </div>
@@ -171,5 +279,4 @@ const LoginModal = ({ onClose, redirectPath = "/user/browse" }) => {
 };
 
 export default LoginModal;
-
 

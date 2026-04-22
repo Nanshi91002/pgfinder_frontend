@@ -1,30 +1,16 @@
-﻿import axios from "axios";
+import axios from "axios";
 import React from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { setStoredUserRole } from "./admin/landlordData";
-import { saveStoredUserProfile } from "./user/userAccountData";
+import { saveStoredUserProfile, saveUserDirectoryEntry } from "./user/userAccountData";
 
 const perks = [
   "Browse verified PGs and compare options faster",
   "Track bookings and manage your stay in one place",
-  "List your property if you are an owner or admin",
+  "List your property if you are an owner",
 ];
-
-const toDisplayNameFromEmail = (email) => {
-  const normalized = String(email || "").trim();
-  if (!normalized) {
-    return "User";
-  }
-
-  const localPart = normalized.split("@")[0] || normalized;
-  return localPart
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ") || "User";
-};
 
 const Signup = () => {
   const { register, handleSubmit } = useForm();
@@ -52,19 +38,18 @@ const Signup = () => {
           role: resolvedRole,
           joinedAt: createdUser?.createdAt || new Date().toISOString(),
         });
-        if (createdUserId) {
-          const userDirectory = JSON.parse(localStorage.getItem("pgfinder.userDirectory") || "{}");
-          localStorage.setItem(
-            "pgfinder.userDirectory",
-            JSON.stringify({
-              ...userDirectory,
-              [createdUserId]: {
-                userName: profile.fullName || toDisplayNameFromEmail(profile.email),
-                userEmail: profile.email || "N/A",
-              },
-            })
-          );
-        }
+
+        saveUserDirectoryEntry({
+          userId: createdUserId,
+          email: profile.email,
+          fullName: profile.fullName,
+          phone: profile.phone,
+          city: profile.city,
+          role: resolvedRole,
+          joinedAt: profile.joinedAt,
+          lastActiveAt: new Date().toISOString(),
+          status: resolvedRole === "owner" ? "Approved" : "Active",
+        });
 
         toast.success("User registered successfully!!!");
 
@@ -86,7 +71,7 @@ const Signup = () => {
         err.response?.data?.message ||
         err.response?.data?.error ||
         err.response?.data?.msg ||
-        "User not registered!!!";
+        (err.request ? "Cannot connect to the server. Start the backend on http://localhost:3000 and try again." : "User not registered!!!");
       toast.error(errorMessage);
     }
   };
@@ -126,31 +111,38 @@ const Signup = () => {
         <div className="p-8 lg:p-10">
           <div className="mx-auto max-w-md">
             <h2 className="text-2xl font-bold text-slate-900">Create your PG Finder account</h2>
-            <p className="mt-2 text-sm text-slate-600">Choose landlord if you want immediate access to the landlord dashboard after signup.</p>
+            <p className="mt-2 text-sm text-slate-600">Fill your phone number so your profile shows your own account details.</p>
 
             <form onSubmit={handleSubmit(submitHandler)} className="mt-8 space-y-4">
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-700">First name</span>
-                <input {...register("firstName")} type="text" placeholder="Enter first name" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
+                <input {...register("firstName")} type="text" placeholder="Enter first name" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" required />
               </label>
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-700">Last name</span>
-                <input {...register("lastName")} type="text" placeholder="Enter last name" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
+                <input {...register("lastName")} type="text" placeholder="Enter last name" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" required />
               </label>
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-700">Email address</span>
-                <input {...register("email")} type="email" placeholder="you@example.com" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
+                <input {...register("email")} type="email" placeholder="you@example.com" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" required />
+              </label>
+              <label className="block">
+                <span className="mb-2 block text-sm font-medium text-slate-700">Phone number</span>
+                <input {...register("phone")} type="tel" placeholder="Enter phone number" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" required />
+              </label>
+              <label className="block">
+                <span className="mb-2 block text-sm font-medium text-slate-700">City</span>
+                <input {...register("city")} type="text" placeholder="Enter city" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" required />
               </label>
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-700">Password</span>
-                <input {...register("password")} type="password" placeholder="Create a password" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
+                <input {...register("password")} type="password" placeholder="Create a password" className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" required />
               </label>
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-700">Select role</span>
                 <select {...register("role")} className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100">
                   <option value="user">User</option>
                   <option value="owner">Landlord</option>
-                  <option value="admin">Admin</option>
                 </select>
               </label>
               <button type="submit" className="w-full rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600">
@@ -165,5 +157,7 @@ const Signup = () => {
 };
 
 export default Signup;
+
+
 
 

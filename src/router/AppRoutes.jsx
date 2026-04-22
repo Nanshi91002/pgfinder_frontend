@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import Home from "../pages/HomePage";
 import Signup from "../components/Signup";
@@ -18,6 +18,7 @@ import Reviews from "../components/admin/Reviews";
 import AdminUsers from "../components/admin/AdminUsers";
 import AdminLandlords from "../components/admin/AdminLandlords";
 import AdminControl from "../components/admin/AdminControl";
+import AdminReports from "../components/admin/AdminReports";
 import ProtectedRoute from "./ProtectedRoute";
 
 const landlordChildren = [
@@ -36,6 +37,7 @@ const adminChildren = [
   { path: "booking", element: <Booking /> },
   { path: "payments", element: <AdminPayments /> },
   { path: "reviews", element: <Reviews /> },
+  { path: "reports", element: <AdminReports /> },
   { path: "control", element: <AdminControl /> },
 ];
 

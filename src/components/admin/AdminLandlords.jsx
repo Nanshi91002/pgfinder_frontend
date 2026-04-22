@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import { formatDate } from "./landlordData";
-import { getAdminLandlords, getAdminListingsCatalog, platformMembersUpdatedEvent, setPlatformMemberStatus } from "./adminPlatformData";
+import { fetchAdminLandlords, getAdminLandlords, getAdminListingsCatalog, platformMembersUpdatedEvent, setPlatformMemberStatus } from "./adminPlatformData";
 
 const badgeClass = {
   Approved: "bg-emerald-50 text-emerald-700",
@@ -13,8 +13,8 @@ const AdminLandlords = () => {
   const [listings, setListings] = useState(() => getAdminListingsCatalog());
 
   useEffect(() => {
-    const sync = () => {
-      setLandlords(getAdminLandlords());
+    const sync = async () => {
+      setLandlords(await fetchAdminLandlords());
       setListings(getAdminListingsCatalog());
     };
     sync();
@@ -77,3 +77,5 @@ const AdminLandlords = () => {
 };
 
 export default AdminLandlords;
+
+
